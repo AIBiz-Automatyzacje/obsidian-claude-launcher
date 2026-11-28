@@ -130,6 +130,8 @@ function fullCommand(settings) {
   // Podłączenie do istniejącej sesji w tle (link obsidian://claude-launcher?attach=<id>)
   if (settings.attach) return `${settings.command.trim() || 'claude'} attach ${settings.attach}`;
   const flags = settings.skipPermissions ? ' --dangerously-skip-permissions' : '';
+  // Nowa sesja od razu z poleceniem (link ?prompt=, tylko /reflect apply — bez cudzysłowów w treści)
+  if (settings.prompt) return `${settings.command.trim() || 'claude'}${flags} '${settings.prompt}'`;
   return `${settings.command.trim() || 'claude'}${flags}`;
 }
 
@@ -932,6 +934,10 @@ module.exports = class ClaudeLauncher extends Plugin {
     this.registerObsidianProtocolHandler('claude-launcher', (params) => {
       const id = String(params.attach || '');
       if (/^[a-z0-9-]{4,64}$/i.test(id)) this.attach(id);
+      // Raport reflecta (strona HTML) wysyła wybór prosto do pola promptu. Tylko ta jedna
+      // komenda: inaczej dowolna strona w sieci mogłaby wpisać coś do sesji Claude.
+      const prompt = String(params.prompt || '');
+      if (/^\/reflect apply (brak|\d{1,3}(,\d{1,3}){0,99})$/.test(prompt)) this.insertPrompt(prompt);
     });
 
     // Capture, żeby wyprzedzić handler klawiszy xterma, który zamienia Ctrl+V
@@ -1115,6 +1121,34 @@ module.exports = class ClaudeLauncher extends Plugin {
     }
   }
 
+  // Odpala polecenie jako sesję w tle (`claude --bg`), bez nowej karty: widać ją w
+  // `claude agents` w terminalu, w którym już pracujesz. Do istniejącej karty nie wklejamy:
+  // tam może siedzieć `claude agents` albo shell, a litery zadziałałyby jak skróty.
+  // Windows: zostaje nowa karta (składnia zsh poniżej tam nie działa).
+  insertPrompt(text) {
+    if (currentPlatform() === 'win32') { this.launch(undefined, text); return; }
+    const { spawn } = require('child_process');
+    const claude = this.settings.command.trim() || 'claude';
+    const flags = this.settings.skipPermissions ? ' --dangerously-skip-permissions' : '';
+    const shell = currentPlatform() === 'darwin' ? '/bin/zsh' : '/bin/bash';
+    // -l -i: PATH z ~/.zshrc, jak w profilu terminala (patrz buildProfile)
+    const child = spawn(shell, ['--login', '-i', '-c', `${claude}${flags} --bg '${text}'`], {
+      cwd: this.app.vault.adapter.basePath,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { out += d; });
+    child.on('close', (code) => {
+      if (code === 0) {
+        new Notice(`Claude pracuje w tle: ${text}. Podgląd w „claude agents”.`, 8000);
+      } else {
+        console.error('[claude-launcher] claude --bg', code, out);
+        new Notice(`Nie udało się odpalić sesji w tle (kod ${code}). Szczegóły w konsoli.`, 10000);
+      }
+    });
+  }
+
   shellVisible(term) {
     const buf = term.buffer && term.buffer.active;
     if (!buf) return false;
@@ -1126,7 +1160,7 @@ module.exports = class ClaudeLauncher extends Plugin {
     return false;
   }
 
-  async launch(attachId) {
+  async launch(attachId, prompt) {
     const terminal = this.terminalPlugin();
     if (!terminal) {
       new Notice('Zainstaluj i włącz plugin Terminal — Claude Code Launcher go potrzebuje.', 8000);
@@ -1140,11 +1174,11 @@ module.exports = class ClaudeLauncher extends Plugin {
     }
 
     const before = this.collectEmulators();
-    const previous = await this.installProfile(terminal, true, attachId);
+    const previous = await this.installProfile(terminal, true, attachId, prompt);
     this.app.commands.executeCommandById(commandId);
     await this.restoreDefaultProfile(terminal, previous);
     // profil wraca do zwykłej nowej sesji, żeby ikonka nie podłączała się do starej
-    if (attachId) await this.installProfile(terminal, false);
+    if (attachId || prompt) await this.installProfile(terminal, false);
     if (currentPlatform() === 'win32') this.waitForNewTerminal(before);
   }
 
@@ -1254,7 +1288,7 @@ module.exports = class ClaudeLauncher extends Plugin {
 
   // Zapisuje profil w ustawieniach Terminala. Gdy makeDefault=true, zwraca poprzedni
   // defaultProfile do przywrócenia (albo undefined, gdy nie ma czego przywracać).
-  async installProfile(terminal, makeDefault, attachId) {
+  async installProfile(terminal, makeDefault, attachId, prompt) {
     const settings = terminal.settings;
     if (!settings || typeof settings.mutate !== 'function') {
       new Notice('Nieznana wersja pluginu Terminal — ustaw profil „Claude Code" ręcznie.', 8000);
@@ -1262,7 +1296,7 @@ module.exports = class ClaudeLauncher extends Plugin {
     }
 
     const previous = settings.value.defaultProfile;
-    const profile = buildProfile({ ...this.settings, attach: attachId }, this.resolvePython(), estimateConsoleSize(this.app));
+    const profile = buildProfile({ ...this.settings, attach: attachId, prompt }, this.resolvePython(), estimateConsoleSize(this.app));
 
     try {
       await settings.mutate((draft) => {
