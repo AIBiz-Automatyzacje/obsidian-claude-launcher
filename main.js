@@ -1286,6 +1286,17 @@ module.exports = class ClaudeLauncher extends Plugin {
     }
   }
 
+  // Terminal 3.29.2+ trzyma profil domyślny osobno dla każdego urządzenia, w localSettings
+  // (data.json zostaje dla profili). Starsze wersje — w settings. Pole defaultProfile
+  // w localSettings pojawia się po pierwszym starcie 3.29.2 (migracja z settings), więc
+  // jego obecność rozstrzyga, gdzie Terminal czyta profil domyślny.
+  defaultProfileStore(terminal) {
+    const local = terminal.localSettings;
+    if (local && typeof local.mutate === 'function' && local.value
+      && Object.prototype.hasOwnProperty.call(local.value, 'defaultProfile')) return local;
+    return terminal.settings;
+  }
+
   // Zapisuje profil w ustawieniach Terminala. Gdy makeDefault=true, zwraca poprzedni
   // defaultProfile do przywrócenia (albo undefined, gdy nie ma czego przywracać).
   async installProfile(terminal, makeDefault, attachId, prompt) {
@@ -1295,14 +1306,21 @@ module.exports = class ClaudeLauncher extends Plugin {
       return undefined;
     }
 
-    const previous = settings.value.defaultProfile;
+    const store = this.defaultProfileStore(terminal);
+    const previous = store.value.defaultProfile;
     const profile = buildProfile({ ...this.settings, attach: attachId, prompt }, this.resolvePython(), estimateConsoleSize(this.app));
 
     try {
+      // Najpierw profil: Terminal 3.29.2+ ignoruje domyślny, którego nie ma w profiles.
       await settings.mutate((draft) => {
         draft.profiles[PROFILE_ID] = profile;
-        if (makeDefault) draft.defaultProfile = PROFILE_ID;
+        if (makeDefault && store === settings) draft.defaultProfile = PROFILE_ID;
       });
+      if (makeDefault && store !== settings) {
+        await store.mutate((draft) => {
+          draft.defaultProfile = PROFILE_ID;
+        });
+      }
     } catch (error) {
       console.error('[claude-launcher] nie udało się zapisać profilu w Terminalu', error);
       new Notice('Nie udało się zapisać profilu w Terminalu — sprawdź konsolę.', 8000);
@@ -1334,9 +1352,10 @@ module.exports = class ClaudeLauncher extends Plugin {
     const settings = terminal.settings;
     if (!settings || typeof settings.mutate !== 'function') return;
 
+    const store = this.defaultProfileStore(terminal);
     if (previous !== undefined) {
       try {
-        await settings.mutate((draft) => {
+        await store.mutate((draft) => {
           draft.defaultProfile = previous;
         });
       } catch (error) {
@@ -1344,6 +1363,7 @@ module.exports = class ClaudeLauncher extends Plugin {
       }
     }
     await this.writeSettings(settings);
+    if (store !== settings) await this.writeSettings(store);
   }
 
   async writeSettings(settings) {
