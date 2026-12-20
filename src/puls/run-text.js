@@ -29,9 +29,23 @@ function runDuration(run, now = new Date()) {
   return finished ? finished - started : null;
 }
 
+// Koniec okna: sama godzina w tym samym dniu, inaczej pełna data (wyłączenie przez noc).
+function windowEnd(from, to) {
+  const a = parsePulsDate(from);
+  const b = parsePulsDate(to);
+  if (!b) return '';
+  if (a && a.toDateString() === b.toDateString()) return `${b.getHours()}:${String(b.getMinutes()).padStart(2, '0')}`;
+  return formatShortDate(b);
+}
+
 function runMeta(run, jobName) {
   const parts = [];
   if (jobName) parts.push(jobName);
+  // Zbiorczy wpis pominięć (#10): okno od pierwszego do ostatniego pominiętego cyklu.
+  if (run.status === 'skipped' && run.skip_count > 1 && run.finished_at) {
+    parts.push(`${formatShortDate(run.queued_at)} – ${windowEnd(run.queued_at, run.finished_at)}`);
+    return parts.join(' · ');
+  }
   parts.push(formatShortDate(run.started_at || run.queued_at));
   const ms = run.status === 'running' ? null : runDuration(run);
   if (ms !== null) parts.push(formatDuration(ms));
