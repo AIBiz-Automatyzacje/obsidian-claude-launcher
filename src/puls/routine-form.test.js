@@ -43,3 +43,18 @@ test('skrypt: komenda zamiast skilla i instrukcji', () => {
   const out = f.formToPayload({ ...f.emptyForm(), name: 'kopia', type: 'script', command: ' backup.mjs ', skill: 'x' });
   assert.deepEqual([out.payload.job_type, out.payload.command, out.payload.skill_name, out.payload.arguments], ['script', 'backup.mjs', '', '']);
 });
+
+test('komunikaty z makiet: nazwa, skill albo instrukcja, niepełny własny cron', () => {
+  const out = f.formToPayload({ ...f.emptyForm(), schedule: { kind: 'custom', cron: '30 8 * *' } });
+  assert.deepEqual(out.errors, {
+    name: 'Wpisz nazwę rutyny.',
+    schedule: 'Ten zapis jest niepełny albo błędny. Wpisz 5 pól, np. `30 8 * * 1-5`.',
+    instructions: 'Wybierz skill albo wpisz instrukcję.',
+  });
+  const ok = f.formToPayload({ ...f.emptyForm(), name: 'x', skill: 'raport', schedule: { kind: 'custom', cron: ' 0 9 1 * MON ' } });
+  assert.equal(ok.payload.cron_expr, '0 9 1 * MON');
+  const weird = f.formToPayload({ ...f.emptyForm(), name: 'x', skill: 'raport', schedule: { kind: 'custom', cron: '0 9 1 * ;rm' } });
+  assert.equal(weird.ok, false);
+  const interval = f.formToPayload({ ...f.emptyForm(), name: 'x', skill: 'raport', schedule: { kind: 'interval', minutes: 7 } });
+  assert.equal(interval.errors.schedule, 'Wybierz, co ile minut.');
+});

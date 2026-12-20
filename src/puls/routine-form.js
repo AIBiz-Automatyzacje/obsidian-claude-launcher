@@ -38,20 +38,49 @@ function jobToForm(job) {
   };
 }
 
+// Komunikaty z makiet 11a–11e (Figma). Pokazywane po wyjściu z pola albo po próbie zapisu.
+const MESSAGES = {
+  name: 'Wpisz nazwę rutyny.',
+  instructions: 'Wybierz skill albo wpisz instrukcję.',
+  command: 'Wpisz komendę skryptu.',
+  time: 'Wpisz godzinę w formacie 8:30.',
+  interval: 'Wybierz, co ile minut.',
+  days: 'Wybierz co najmniej jeden dzień.',
+  cron: 'Ten zapis jest niepełny albo błędny. Wpisz 5 pól, np. `30 8 * * 1-5`.',
+  maxRetries: 'Od 0 do 5 ponowień.',
+};
+
+// Pole crona: cyfry, *, zakresy, listy, kroki i nazwy (MON, JAN). Puls (croner) sprawdzi
+// resztę; tu łapiemy to, co kursant zwykle psuje: liczbę pól i przypadkowe znaki.
+const CRON_FIELD = /^[\dA-Za-z*,/-]+$/;
+
+function scheduleError(spec) {
+  const s = spec || { kind: 'manual' };
+  if (s.kind === 'custom') {
+    const fields = String(s.cron || '').trim().split(/\s+/);
+    return fields.length === 5 && fields.every((f) => CRON_FIELD.test(f)) ? null : MESSAGES.cron;
+  }
+  if (buildCron(s) !== null) return null;
+  if (s.kind === 'interval') return MESSAGES.interval;
+  if (s.kind === 'weekly' && !(s.days || []).length) return MESSAGES.days;
+  return MESSAGES.time;
+}
+
 // Zwraca { ok: true, payload } albo { ok: false, errors: { pole: komunikat } }.
 function formToPayload(form) {
   const errors = {};
   const name = String(form.name || '').trim();
-  if (!name) errors.name = 'Nazwij rutynę, np. „Poranny przegląd skrzynki”.';
-  const cron = buildCron(form.schedule || { kind: 'manual' });
-  if (cron === null) errors.schedule = 'Sprawdź harmonogram — godzina w formacie 8:30.';
+  if (!name) errors.name = MESSAGES.name;
+  const scheduleMessage = scheduleError(form.schedule);
+  if (scheduleMessage) errors.schedule = scheduleMessage;
+  const cron = scheduleMessage ? null : buildCron(form.schedule || { kind: 'manual' });
   if (form.type === 'script') {
-    if (!String(form.command || '').trim()) errors.command = 'Podaj komendę skryptu.';
+    if (!String(form.command || '').trim()) errors.command = MESSAGES.command;
   } else if (!String(form.skill || '').trim() && !String(form.instructions || '').trim()) {
-    errors.instructions = 'Wybierz skill albo napisz instrukcję.';
+    errors.instructions = MESSAGES.instructions;
   }
   const retries = Number(form.maxRetries);
-  if (!Number.isInteger(retries) || retries < 0 || retries > 5) errors.maxRetries = 'Od 0 do 5 ponowień.';
+  if (!Number.isInteger(retries) || retries < 0 || retries > 5) errors.maxRetries = MESSAGES.maxRetries;
   if (Object.keys(errors).length) return { ok: false, errors };
 
   const payload = {
@@ -75,4 +104,4 @@ function formToPayload(form) {
   return { ok: true, payload };
 }
 
-module.exports = { emptyForm, jobToForm, formToPayload };
+module.exports = { MESSAGES, emptyForm, jobToForm, formToPayload };

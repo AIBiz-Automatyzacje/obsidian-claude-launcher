@@ -36,7 +36,7 @@ jobs:
       - name: Zbuduj zip do ręcznej instalacji
         run: |
           mkdir -p claude-launcher
-          cp main.js manifest.json styles.css claude-launcher/
+          cp main.js manifest.json styles.css THIRD_PARTY_LICENSES.md claude-launcher/
           zip -r claude-launcher.zip claude-launcher
 
       - name: Opublikuj release
