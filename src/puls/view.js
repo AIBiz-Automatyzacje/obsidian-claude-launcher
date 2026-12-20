@@ -172,7 +172,7 @@ class PulsView extends ItemView {
     } else if (phase === 'offline') {
       box.createEl('h4', { text: server.kind === 'local' ? 'Puls nie odpowiada na tym komputerze' : `Brak połączenia z „${server.name}”` });
       box.createDiv({ cls: 'puls-muted', text: server.kind === 'local'
-        ? 'Autostart powinien go podnieść w ciągu kilku minut. Jeśli to trwa dłużej, sprawdź log w ustawieniach.'
+        ? 'Autostart powinien go podnieść w ciągu kilku minut. Jeśli to nie pomoże, zainstaluj Pulsa ponownie.'
         : 'Sprawdź, czy Tailscale jest włączony i czy serwer działa.' });
     } else if (phase === 'forbidden') {
       box.createEl('h4', { text: 'Puls odmówił dostępu' });
