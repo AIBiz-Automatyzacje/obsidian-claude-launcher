@@ -1,0 +1,26 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { runTitle, runMeta, runDuration, noteFor } = require('./run-text');
+
+test('runTitle: notatka, potem stan, potem błąd', () => {
+  assert.equal(runTitle({ status: 'success', result_note: '3 maile do odpowiedzi' }), '3 maile do odpowiedzi');
+  assert.equal(runTitle({ status: 'killed' }), 'Zatrzymany ręcznie');
+  assert.equal(runTitle({ status: 'failed', error_msg: 'Job not found' }), 'Job not found');
+  assert.equal(runTitle({ status: 'success' }), 'Udany');
+});
+
+test('runMeta i runDuration: rutyna, data, czas trwania tylko po końcu', () => {
+  const run = { status: 'success', started_at: '2026-12-18T07:30:00.000Z', finished_at: '2026-12-18T07:32:05.000Z' };
+  assert.equal(runDuration(run), 125000);
+  assert.match(runMeta(run, 'Przegląd skrzynki'), /^Przegląd skrzynki · pt 18\.12, \d+:30 · 2 min 5 s$/);
+  assert.equal(runDuration({ status: 'queued' }), null);
+  assert.ok(!runMeta({ ...run, status: 'running', finished_at: null }, 'X').includes('min'));
+});
+
+test('noteFor: trwający, przerwany, nieudany bez notatki', () => {
+  assert.equal(noteFor({ status: 'running' }), 'Pojawi się, gdy przebieg się skończy.');
+  assert.equal(noteFor({ status: 'killed' }), 'Przebieg zatrzymany przyciskiem „Przerwij”.');
+  assert.equal(noteFor({ status: 'failed', error_msg: 'Timeout' }), 'Timeout');
+});

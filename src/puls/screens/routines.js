@@ -10,6 +10,7 @@ const ui = require('../ui');
 const { describeCron, buildCron, DAY_SHORT, WEEK_ORDER, INTERVAL_MINUTES, defaultRunOnWake } = require('../schedule');
 const { emptyForm, jobToForm, formToPayload } = require('../routine-form');
 const { describeStatus } = require('../run-status');
+const { decisionsFor, renderDecide } = require('../decide');
 const { formatShortDate, formatDuration, parsePulsDate } = require('../format');
 
 const TRIGGER_LABEL = {
@@ -67,22 +68,9 @@ async function renderList(root, ctx, { selectedId = null, isWide = false } = {})
     return;
   }
 
-  const failing = jobs.filter((j) => {
-    const r = lastRun.get(j.id);
-    return r && describeStatus(r.status).tone !== 'calm';
+  renderDecide(root, decisionsFor(jobs, recentRes.ok ? recentRes.data : []), {
+    onOpen: (job) => ctx.navigate('routines', { jobId: job.id }),
   });
-  if (failing.length) {
-    const decide = ui.card(root, 'puls-decide');
-    for (const job of failing) {
-      const r = lastRun.get(job.id);
-      const d = describeStatus(r.status);
-      const row = decide.createDiv({ cls: 'puls-decide-row' });
-      ui.icon(row, d.icon, 16, `is-${d.tone}`);
-      row.createDiv({ cls: 'puls-decide-title', text: d.tone === 'danger' ? 'Ostatni przebieg nieudany' : d.label });
-      row.createDiv({ cls: 'puls-decide-context', text: `${job.name} · ${formatShortDate(r.started_at)}` });
-      ui.button(row, { label: 'Pokaż', onClick: () => ctx.navigate('routines', { jobId: job.id }) });
-    }
-  }
 
   const filter = ctx.state.filter || 'all';
   const counts = { all: jobs.length, on: jobs.filter((j) => j.enabled).length, off: jobs.filter((j) => !j.enabled).length };

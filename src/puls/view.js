@@ -2,8 +2,7 @@
 
 // Karta Pulsa w Obsidianie: pasek ikon bez podpisów (podpowiedź po najechaniu), nagłówek
 // z przełącznikiem serwera i stanem, treść ekranu. Makiety: Figma, strona v3 (680 px) i
-// sekcja „Układ kompaktowy 460”. Ekrany Harmonogram/Użycie/Historia/Ustawienia dochodzą
-// w kroku 4.
+// sekcja „Układ kompaktowy 460”.
 
 const { ItemView, Menu, Modal, Setting } = require('obsidian');
 const ui = require('./ui');
@@ -12,15 +11,19 @@ const { addServer, removeServer, LOCAL_ID } = require('./servers');
 const { createPulsApi } = require('./api');
 const { layoutFor } = require('./layout');
 const { renderRoutines } = require('./screens/routines');
+const { renderSchedule } = require('./screens/schedule');
+const { renderUsage } = require('./screens/usage');
+const { renderHistory } = require('./screens/history');
+const { renderSettings } = require('./screens/settings');
 
 const VIEW_TYPE = 'puls-view';
 
 const SCREENS = [
   { id: 'routines', label: 'Rutyny', icon: 'routines', render: renderRoutines },
-  { id: 'schedule', label: 'Harmonogram', icon: 'schedule' },
-  { id: 'usage', label: 'Użycie', icon: 'usage' },
-  { id: 'history', label: 'Historia', icon: 'history' },
-  { id: 'settings', label: 'Ustawienia', icon: 'settings' },
+  { id: 'schedule', label: 'Harmonogram', icon: 'schedule', render: renderSchedule },
+  { id: 'usage', label: 'Użycie', icon: 'usage', render: renderUsage },
+  { id: 'history', label: 'Historia', icon: 'history', render: renderHistory },
+  { id: 'settings', label: 'Ustawienia', icon: 'settings', render: renderSettings },
 ];
 
 const PHASE_LABEL = {
@@ -186,6 +189,8 @@ class PulsView extends ItemView {
     switcher.createSpan({ cls: 'puls-switcher-name', text: server.name });
     ui.icon(switcher, 'arrowDown', 14, 'puls-faint');
     switcher.addEventListener('click', (evt) => this.openServerMenu(evt));
+    const screen = SCREENS.find((s) => s.id === this.screen) || SCREENS[0];
+    top.createDiv({ cls: 'puls-top-title', text: screen.label });
     top.createDiv({ cls: 'puls-spacer' });
     this.statusEl = top.createDiv({ cls: 'puls-conn' });
     this.renderStatus();
@@ -221,10 +226,6 @@ class PulsView extends ItemView {
       return;
     }
     const screen = SCREENS.find((s) => s.id === this.screen) || SCREENS[0];
-    if (!screen.render) {
-      this.renderComingSoon(body, screen);
-      return;
-    }
     const ctx = this.screenContext(server, screen, seq);
     screen.render(body, ctx).catch((err) => {
       // Ekran zwraca błędy API jako tekst; tu trafia tylko błąd programisty.
@@ -244,19 +245,12 @@ class PulsView extends ItemView {
       layout: this.layout,
       app: this.app,
       baseUrl: server.baseUrl,
+      serverKind: server.kind,
       // Ekran rysuje się asynchronicznie; po nowszym renderze stary nie dopisuje treści.
       isCurrent: () => seq === this.renderSeq,
       navigate: (id, params) => this.navigate(id, params),
       rerender: () => this.render(),
     };
-  }
-
-  renderComingSoon(body, screen) {
-    const box = body.createDiv({ cls: 'puls-empty' });
-    const circle = box.createDiv({ cls: 'puls-empty-circle' });
-    ui.icon(circle, screen.icon, 30);
-    box.createDiv({ cls: 'puls-empty-title', text: screen.label });
-    box.createDiv({ cls: 'puls-empty-desc', text: 'Ten ekran powstaje. Na razie zajrzyj do panelu Pulsa w przeglądarce.' });
   }
 
   renderProblem(body, server) {

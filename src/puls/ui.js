@@ -27,6 +27,7 @@ function button(parent, { label, shortLabel, iconName, variant = 'secondary', on
   } else if (label) {
     el.createSpan({ text: label });
   }
+  if (!label && iconName) el.addClass('has-icon-only');
   if (title) el.setAttr('aria-label', title);
   el.disabled = Boolean(disabled);
   if (onClick) el.addEventListener('click', (evt) => { if (!el.disabled) onClick(evt); });
