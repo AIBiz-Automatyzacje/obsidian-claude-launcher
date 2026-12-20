@@ -3,6 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const f = require('./format');
+const { modelLabel, runTokens, resultText } = require('./format');
 
 test('formatTokens: K/M/B z przecinkiem, bez dolarów', () => {
   assert.equal(f.formatTokens(950), '950');
@@ -31,4 +32,20 @@ test('formatShortDate: dziś i dzień tygodnia z datą (czas lokalny)', () => {
   assert.equal(f.formatShortDate(new Date(2026, 11, 20, 13, 30), now), 'dziś, 13:30');
   assert.equal(f.formatShortDate(new Date(2026, 11, 18, 8, 5), now), 'pt 18.12, 8:05');
   assert.equal(f.formatShortDate(null, now), '–');
+});
+
+test('modelLabel: rodzina modelu z pełnej nazwy', () => {
+  assert.deepEqual(['claude-sonnet-5-5', 'haiku', 'claude-opus-5-5[1m]', 'atrapa', ''].map(modelLabel), ['Sonnet', 'Haiku', 'Opus', 'atrapa', '–']);
+});
+
+test('runTokens: suma z cache, null gdy nieznane', () => {
+  assert.equal(runTokens({ input_tokens: 100, cache_read_tokens: 1000, output_tokens: 20 }), 1120);
+  assert.equal(runTokens({ input_tokens: null, output_tokens: null }), null);
+});
+
+test('resultText: ostatnia linia result, inaczej surowe wyjście', () => {
+  const out = ['{"type":"system"}', '{"type":"result","result":"pierwszy"}', '{"type":"result","result":"Gotowe"}', '{"type":"res'].join('\n');
+  assert.equal(resultText(out), 'Gotowe');
+  assert.equal(resultText('zwykły log\n'), 'zwykły log');
+  assert.equal(resultText(''), '');
 });

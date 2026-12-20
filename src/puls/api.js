@@ -28,6 +28,31 @@ function createPulsApi(client) {
     run: (runId) => client.get(`/api/runs/${id(runId)}`),
     killRun: (runId) => client.post(`/api/runs/${id(runId)}/kill`),
     env: () => client.get('/api/env'),
+    // Krok 4: Użycie, Harmonogram, Ustawienia.
+    usage: (days) => client.get(`/api/usage?days=${id(days)}`),
+    schedule: ({ from, to, jobId }) => {
+      const q = new URLSearchParams({ from, to });
+      if (jobId) q.set('job_id', String(jobId));
+      return client.get(`/api/schedule?${q}`);
+    },
+    scheduleDay: ({ date, jobId }) => {
+      const q = new URLSearchParams({ date });
+      if (jobId) q.set('job_id', String(jobId));
+      return client.get(`/api/schedule/day?${q}`);
+    },
+    update: () => client.get('/api/update'),
+    startUpdate: () => client.post('/api/update'),
+    updateChannel: () => client.get('/api/settings/update-channel'),
+    setUpdateChannel: (channel) => client.put('/api/settings/update-channel', { channel }),
+    power: () => client.get('/api/settings/power'),
+    setPower: (mode) => client.put('/api/settings/power', { keep_awake: mode }),
+    concurrency: () => client.get('/api/settings/concurrency'),
+    setConcurrency: (n) => client.put('/api/settings/concurrency', { max_concurrent: n }),
+    notifications: () => client.get('/api/settings/notifications'),
+    setNotifications: (fields) => client.put('/api/settings/notifications', fields),
+    pushNotificationsToServer: () => client.post('/api/settings/notifications/push-to-vps'),
+    inboxMembers: () => client.get('/api/inbox/members'),
+    serverStatus: () => client.get('/api/vps/api/status'),
   };
 }
 

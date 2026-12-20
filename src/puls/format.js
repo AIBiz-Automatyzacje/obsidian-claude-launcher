@@ -61,4 +61,39 @@ function formatShortDate(value, now = new Date()) {
   return `${WEEKDAY[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}, ${time}`;
 }
 
-module.exports = { formatTokens, formatDuration, parsePulsDate, formatRelative, formatShortDate };
+// „claude-sonnet-5-5” → „Sonnet”, „haiku” → „Haiku”; nieznana nazwa zostaje jak jest.
+const MODEL_FAMILIES = ['opus', 'sonnet', 'haiku', 'fable'];
+
+function modelLabel(model) {
+  if (!model) return '–';
+  const lower = String(model).toLowerCase();
+  const family = MODEL_FAMILIES.find((f) => lower.includes(f));
+  return family ? family.charAt(0).toUpperCase() + family.slice(1) : String(model);
+}
+
+// Tokeny przebiegu: wejście razem z cache + wyjście; null, gdy Puls ich nie zna.
+function runTokens(run) {
+  const parts = [run.input_tokens, run.cache_read_tokens, run.cache_write_tokens, run.output_tokens];
+  if (parts.every((v) => v === null || v === undefined)) return null;
+  return parts.reduce((sum, v) => sum + (Number(v) || 0), 0);
+}
+
+// Pełny wynik z wyjścia stream-json: tekst ostatniej linii `result`, a bez niej surowe
+// wyjście (skrypt, przerwany przebieg).
+function resultText(stdout) {
+  if (!stdout) return '';
+  let result = null;
+  for (const line of String(stdout).split('\n')) {
+    const t = line.trim();
+    if (!t.startsWith('{')) continue;
+    try {
+      const entry = JSON.parse(t);
+      if (entry && entry.type === 'result' && typeof entry.result === 'string') result = entry.result;
+    } catch {
+      // Linia ucięta przy obcinaniu logu albo ostrzeżenie CLI — szukamy dalej.
+    }
+  }
+  return result !== null ? result : String(stdout).trim();
+}
+
+module.exports = { formatTokens, formatDuration, parsePulsDate, formatRelative, formatShortDate, modelLabel, runTokens, resultText };
