@@ -1,0 +1,33 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { updateView } = require('./update-model');
+
+const BASE = { can_update: true, message: 'Jest nowa wersja', local_revision: 'a', remote_revision: 'b' };
+
+test('updateView: stary Puls bez auto — „Aktualizuj teraz” i ostrzeżenie o przebiegach', () => {
+  const view = updateView(BASE, 2);
+  assert.match(view.desc, /po kliknięciu/);
+  assert.deepEqual(view.button, { label: 'Aktualizuj teraz', shortLabel: 'Aktualizuj' });
+  assert.deepEqual(view.notes, ['Restart teraz przerwie 2 trwające przebiegi. Po starcie ruszą jeszcze raz.']);
+});
+
+test('updateView: czekanie na przerwę → notatka i „Zrestartuj teraz”', () => {
+  const view = updateView({ ...BASE, auto: { enabled: true, phase: 'waiting', since: null, last_error: '' } }, 1);
+  assert.match(view.desc, /sama w przerwie/);
+  assert.equal(view.notes[0], 'Czekam na przerwę między przebiegami. Rutyny działają normalnie.');
+  assert.match(view.notes[1], /^Restart teraz przerwie 1 trwający przebieg\./);
+  assert.deepEqual(view.button, { label: 'Zrestartuj teraz', shortLabel: 'Restart' });
+});
+
+test('updateView: restart w toku bez przycisku; rezygnacja i błąd jako notatki', () => {
+  assert.equal(updateView({ ...BASE, auto: { enabled: true, phase: 'restarting', last_error: '' } }, 3).button, null);
+  const gaveUp = updateView({ ...BASE, auto: { enabled: true, phase: 'gave_up', last_error: 'brak sieci' } }, 0);
+  assert.deepEqual(gaveUp.notes, ['Rutyny pracowały bez przerwy przez 10 minut. Spróbuję przy następnym sprawdzeniu.', 'Ostatnia próba: brak sieci']);
+});
+
+test('updateView: brak aktualizacji albo brak odpowiedzi → bez przycisku', () => {
+  assert.equal(updateView({ ...BASE, can_update: false }, 0).button, null);
+  assert.deepEqual(updateView(null, 0).notes, []);
+});

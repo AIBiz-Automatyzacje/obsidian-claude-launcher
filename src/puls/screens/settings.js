@@ -9,6 +9,7 @@ const { Notice } = require('obsidian');
 const ui = require('../ui');
 const { formatRelative } = require('../format');
 const { plural } = require('../calendar');
+const { updateView } = require('../update-model');
 
 const CHANNEL_LABEL = { stable: 'Stabilny', beta: 'Beta' };
 const CONCURRENCY_MAX = 10;
@@ -37,7 +38,8 @@ async function saved(promise, ctx, what) {
 }
 
 function renderUpdates(root, ctx, { update, channel, running }) {
-  const box = section(root, { title: 'Aktualizacje', desc: 'Nowa wersja Pulsa wchodzi po kliknięciu „Aktualizuj”. Puls zrestartuje się sam.' });
+  const view = updateView(update, running);
+  const box = section(root, { title: 'Aktualizacje', desc: view.desc });
   const row = box.createDiv({ cls: 'puls-bar puls-set-wrap' });
   if (channel) {
     row.createSpan({ cls: 'puls-label-inline', text: 'Kanał' });
@@ -55,9 +57,9 @@ function renderUpdates(root, ctx, { update, channel, running }) {
   ui.icon(banner, update.can_update ? 'clock' : 'ok', 16);
   const text = banner.createDiv({ cls: 'puls-grow' });
   text.createDiv({ text: update.message });
-  if (update.can_update && running) text.createDiv({ cls: 'puls-muted', text: `Restart przerwie ${running} ${plural(running, 'trwający przebieg', 'trwające przebiegi', 'trwających przebiegów')}.` });
-  if (!update.can_update) return;
-  ui.button(banner, { label: 'Aktualizuj teraz', shortLabel: 'Aktualizuj', variant: 'primary', onClick: async () => {
+  for (const note of view.notes) text.createDiv({ cls: 'puls-muted', text: note });
+  if (!view.button) return;
+  ui.button(banner, { label: view.button.label, shortLabel: view.button.shortLabel, variant: 'primary', onClick: async () => {
     const res = await ctx.api.startUpdate();
     new Notice(res.ok ? 'Aktualizuję Pulsa. Karta połączy się ponownie po restarcie.' : `Nie wystartowałem aktualizacji: ${res.message}`);
   } });
