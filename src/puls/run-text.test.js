@@ -30,3 +30,10 @@ test('runTitle: kolejka z powodem (krok 5) pokazuje powód', () => {
   assert.equal(runTitle({ status: 'queued' }), 'Czeka w kolejce');
   assert.equal(runTitle({ status: 'skipped', error_msg: 'Pominięty: limit konta do 15:00' }), 'Pominięty: limit konta do 15:00');
 });
+
+test('runMeta: zbiorczy wpis pominięć pokazuje okno od–do zamiast czasu trwania', () => {
+  const skip = { status: 'skipped', skip_count: 4, queued_at: '2026-12-18T07:15:00.000Z', finished_at: '2026-12-18T08:00:00.000Z' };
+  assert.match(runMeta(skip, 'Skrzynka'), /^Skrzynka · pt 18\.12, \d+:15 – \d+:00$/);
+  assert.match(runMeta({ ...skip, finished_at: '2026-12-19T08:00:00.000Z' }, 'X'), /^X · pt 18\.12, \d+:15 – sob 19\.12, \d+:00$/);
+  assert.match(runMeta({ ...skip, skip_count: 1 }, 'X'), /^X · pt 18\.12, \d+:15$/);
+});

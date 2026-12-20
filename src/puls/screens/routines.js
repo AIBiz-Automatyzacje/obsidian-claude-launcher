@@ -234,7 +234,7 @@ function renderWhat(root, ctx, { form, skillsRes, validation }) {
   validation.slot('instructions', instr);
 }
 
-function renderPolicies(root, ctx, { form }) {
+function renderPolicies(root, ctx, { form, validation }) {
   // Polityki: limit konta (krok 5) i wyłączony komputer (run_on_wake, jest od 1.x).
   const policies = root.createDiv({ cls: 'puls-cols' });
   if (form.type !== 'script' && ctx.has('jobs.limit-policy')) {
@@ -243,10 +243,19 @@ function renderPolicies(root, ctx, { form }) {
   }
   if (ctx.has('jobs.notify-mode')) renderNotify(policies, ctx, form);
   if (ctx.state.tab !== 'schedule') return;
+  if (form.type !== 'script' && ctx.has('jobs.check-script')) renderCheckScript(policies, form, validation);
   const wake = ui.field(policies, { label: 'Gdy komputer był wyłączony', hint: 'Dotyczy wyłączenia. Po uśpieniu zaległy przebieg rusza zawsze.' });
   const cron = buildCron(form.schedule) || '';
   const current = form.runOnWake === null || form.runOnWake === undefined ? defaultRunOnWake(cron) : form.runOnWake;
   ui.chipGroup(wake, { options: [{ value: true, label: 'Uruchom po starcie' }, { value: false, label: 'Pomiń' }], value: current, onChange: (v) => { form.runOnWake = v; ctx.rerender(); } });
+}
+
+// Skrypt sprawdzający (#16): odpalany przed przebiegiem z harmonogramu. Ostatnia linia
+// {"wakeAgent": false} = cichy wpis bez modelu, czyli rutyna „nic nowego” nie zużywa limitu.
+function renderCheckScript(parent, form, validation) {
+  const body = ui.field(parent, { label: 'Skrypt sprawdzający (opcjonalnie)', hint: 'Rusza przed zaplanowanym przebiegiem. Gdy wypisze na końcu {"wakeAgent": false}, Claude nie startuje.' });
+  ui.textInput(body, { value: form.checkScript, mono: true, placeholder: 'scripts/sprawdz-skrzynke.mjs', onInput: (v) => { form.checkScript = v; validation.refresh(); }, onBlur: validation.blur('checkScript') });
+  validation.slot('checkScript', body);
 }
 
 // Powiadomienia (krok 5, Figma: „Tylko o porażce / Zawsze / Nigdy”): kiedy pisać i którym
@@ -325,7 +334,7 @@ async function renderDetail(root, ctx, jobId, { isWide = false } = {}) {
 
   renderWhen(root, ctx, { form, job, validation, env: envRes.ok ? envRes.data : {} });
   renderWhat(root, ctx, { form, skillsRes, validation });
-  renderPolicies(root, ctx, { form });
+  renderPolicies(root, ctx, { form, validation });
   validation.refresh();
 
   if (isNew) return;

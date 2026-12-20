@@ -23,6 +23,8 @@ function emptyForm() {
     model: '',
     notifyMode: null,
     limitPolicy: 'wait',
+    // #16: skrypt sprawdzający przed zaplanowanym przebiegiem; '' = brak.
+    checkScript: '',
   };
 }
 
@@ -49,6 +51,7 @@ function jobToForm(job) {
     // Pusty w Pulsie = zachowanie sprzed 2.0, czyli „zawsze”.
     notifyMode: job.notify_mode || 'always',
     limitPolicy: job.limit_policy || 'wait',
+    checkScript: job.check_script || '',
   };
 }
 
@@ -62,6 +65,7 @@ const MESSAGES = {
   days: 'Wybierz co najmniej jeden dzień.',
   cron: 'Ten zapis jest niepełny albo błędny. Wpisz 5 pól, np. `30 8 * * 1-5`.',
   maxRetries: 'Od 0 do 5 ponowień.',
+  checkScript: 'Wpisz ścieżkę pliku, np. scripts/sprawdz-skrzynke.mjs.',
 };
 
 // Pole crona: cyfry, *, zakresy, listy, kroki i nazwy (MON, JAN). Puls (croner) sprawdzi
@@ -93,6 +97,11 @@ function formToPayload(form) {
   } else if (!String(form.skill || '').trim() && !String(form.instructions || '').trim()) {
     errors.instructions = MESSAGES.instructions;
   }
+  // Puls odrzuca ścieżkę od „-” (node wziąłby ją za opcję) i wieloliniową — mówimy to przy polu.
+  const checkScript = String(form.checkScript || '').trim();
+  if (form.type !== 'script' && (checkScript.startsWith('-') || /[\x00-\x1f\x7f]/.test(checkScript))) {
+    errors.checkScript = MESSAGES.checkScript;
+  }
   const retries = Number(form.maxRetries);
   if (!Number.isInteger(retries) || retries < 0 || retries > 5) errors.maxRetries = MESSAGES.maxRetries;
   if (Object.keys(errors).length) return { ok: false, errors };
@@ -117,6 +126,7 @@ function formToPayload(form) {
     payload.arguments = String(form.instructions || '');
     payload.model = String(form.model || '');
     payload.limit_policy = form.limitPolicy === 'skip' ? 'skip' : 'wait';
+    payload.check_script = checkScript;
   }
   return { ok: true, payload };
 }

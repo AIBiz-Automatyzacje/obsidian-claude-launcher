@@ -15,7 +15,7 @@ test('rutyna z API → formularz → to samo ciało (bez zmian przy zapisie bez 
   assert.deepEqual(out.payload, {
     name: 'Skrzynka', enabled: 1, job_type: 'claude', cron_expr: '30 8 * * 1-5', run_on_wake: 1,
     max_retries: 2, discord_notify: 0, telegram_notify: 1, skill_name: 'inbox', arguments: 'sprawdź',
-    notify_mode: 'always', model: '', limit_policy: 'wait',
+    notify_mode: 'always', model: '', limit_policy: 'wait', check_script: '',
   });
 });
 
@@ -68,4 +68,15 @@ test('komunikaty z makiet: nazwa, skill albo instrukcja, niepełny własny cron'
   assert.equal(weird.ok, false);
   const interval = f.formToPayload({ ...f.emptyForm(), name: 'x', skill: 'raport', schedule: { kind: 'interval', minutes: 7 } });
   assert.equal(interval.errors.schedule, 'Wybierz, co ile minut.');
+});
+
+test('skrypt sprawdzający (#16): roundtrip, tylko dla skilli, zła ścieżka → błąd przy polu', () => {
+  const form = { ...f.jobToForm({ name: 'Skrzynka', job_type: 'claude', arguments: 'sprawdź', cron_expr: '*/15 * * * *', check_script: 'scripts/sprawdz.mjs' }) };
+  assert.equal(form.checkScript, 'scripts/sprawdz.mjs');
+  assert.equal(f.formToPayload(form).payload.check_script, 'scripts/sprawdz.mjs');
+  assert.equal(f.formToPayload({ ...form, checkScript: '  ' }).payload.check_script, '');
+  assert.equal(f.formToPayload({ ...form, checkScript: '-e x' }).errors.checkScript, f.MESSAGES.checkScript);
+  const script = f.formToPayload({ ...form, type: 'script', command: 'a.mjs', checkScript: '-e' });
+  assert.equal(script.ok, true);
+  assert.equal('check_script' in script.payload, false);
 });
