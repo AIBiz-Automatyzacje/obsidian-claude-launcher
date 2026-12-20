@@ -5,7 +5,7 @@
 
 const ui = require('../ui');
 const { formatTokens, formatDuration, modelLabel } = require('../format');
-const { niceMax, dayLabels, rangeLabel } = require('../usage-model');
+const { niceMax, dayLabels, rangeLabel, limitRows } = require('../usage-model');
 const { MONTHS_GENITIVE, plural } = require('../calendar');
 
 const RANGES = [7, 14, 30];
@@ -26,20 +26,25 @@ function renderTiles(root, data) {
   tile(grid, { label: 'Śr. czas', value: totals.avg_duration_ms === null ? '–' : formatDuration(totals.avg_duration_ms), unit: 'na przebieg' });
 }
 
-// Pule limitów konta (okno 5 h, tydzień, tydzień per model) — dane przychodzą w kroku 5.
-function renderLimits(root, limits) {
-  if (!Array.isArray(limits) || !limits.length) return;
+// Okna limitu konta (5 h, tydzień, tydzień per model) z ostatniego przebiegu i ewentualne
+// wstrzymanie kolejki. Bez odczytu karta znika — Puls sprzed kroku 5 albo brak przebiegów.
+function renderLimits(root, data) {
+  const { rows, readAt, hold } = limitRows(data.limits, data.hold);
+  if (!rows.length && !hold) return;
   const card = ui.card(root, 'puls-section-card');
-  card.createDiv({ cls: 'puls-h3', text: 'Limity konta' });
-  for (const limit of limits) {
+  const title = card.createDiv({ cls: 'puls-bar' });
+  title.createDiv({ cls: 'puls-h3', text: 'Limity konta' });
+  title.createDiv({ cls: 'puls-spacer' });
+  if (readAt) title.createSpan({ cls: 'puls-muted', text: readAt });
+  if (hold) card.createDiv({ cls: 'puls-limit-hold', text: hold });
+  for (const limit of rows) {
     const row = card.createDiv({ cls: 'puls-limit' });
     const head = row.createDiv({ cls: 'puls-bar' });
     head.createSpan({ text: limit.label });
     head.createDiv({ cls: 'puls-spacer' });
-    const pct = Math.max(0, Math.min(100, Math.round(Number(limit.percent) || 0)));
-    head.createSpan({ cls: 'puls-limit-pct', text: `${pct}%` });
+    head.createSpan({ cls: 'puls-limit-pct', text: limit.percent === null ? '–' : `${limit.percent}%` });
     const bar = row.createDiv({ cls: 'puls-limit-bar' });
-    bar.createDiv({ cls: `puls-limit-fill${pct >= 100 ? ' is-full' : ''}`, attr: { style: `width: ${pct}%` } });
+    bar.createDiv({ cls: `puls-limit-fill${limit.full ? ' is-full' : ''}`, attr: { style: `width: ${limit.percent || 0}%` } });
     if (limit.note) row.createDiv({ cls: 'puls-muted', text: limit.note });
   }
 }
@@ -103,7 +108,7 @@ async function renderUsage(root, ctx) {
     return;
   }
   renderTiles(pane, res.data);
-  renderLimits(pane, res.data.limits);
+  renderLimits(pane, res.data);
   renderChart(pane, res.data);
   renderTable(pane, res.data);
   pane.createDiv({ cls: 'puls-hint', text: 'Wejście to tokeny, które model czyta (razem z pamięcią podręczną), a wyjście to tokeny, które pisze. Przy subskrypcji liczą się do limitów konta, nie do rachunku.' });

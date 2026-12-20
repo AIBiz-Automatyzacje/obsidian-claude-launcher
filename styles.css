@@ -307,3 +307,4 @@
   .puls-set-row:has(.puls-set-label) { flex-wrap: wrap; }
   .puls-set-label { width: 100%; }
 }
+.puls-limit-hold { padding: 8px 10px; border-radius: 6px; background: color-mix(in srgb, var(--puls-bursztyn) 14%, transparent); color: var(--puls-tekst); font-size: var(--font-ui-small); }

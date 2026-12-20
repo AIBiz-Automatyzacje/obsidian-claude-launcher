@@ -8,7 +8,7 @@
 const { Modal, Notice } = require('obsidian');
 const ui = require('../ui');
 const { describeCron, buildCron, DAY_SHORT, WEEK_ORDER, INTERVAL_MINUTES, defaultRunOnWake } = require('../schedule');
-const { emptyForm, jobToForm, formToPayload } = require('../routine-form');
+const { emptyForm, jobToForm, formToPayload, defaultNotifyMode } = require('../routine-form');
 const { describeStatus } = require('../run-status');
 const { decisionsFor, renderDecide } = require('../decide');
 const { formatShortDate, formatDuration, parsePulsDate } = require('../format');
@@ -241,11 +241,28 @@ function renderPolicies(root, ctx, { form }) {
     const lim = ui.field(policies, { label: 'Gdy konto osiągnie limit' });
     ui.chipGroup(lim, { options: [{ value: 'wait', label: 'Zaczekaj do resetu i wznów' }, { value: 'skip', label: 'Pomiń' }], value: form.limitPolicy || 'wait', onChange: (v) => { form.limitPolicy = v; ctx.rerender(); } });
   }
+  if (ctx.has('jobs.notify-mode')) renderNotify(policies, ctx, form);
   if (ctx.state.tab !== 'schedule') return;
   const wake = ui.field(policies, { label: 'Gdy komputer był wyłączony', hint: 'Dotyczy wyłączenia. Po uśpieniu zaległy przebieg rusza zawsze.' });
   const cron = buildCron(form.schedule) || '';
   const current = form.runOnWake === null || form.runOnWake === undefined ? defaultRunOnWake(cron) : form.runOnWake;
   ui.chipGroup(wake, { options: [{ value: true, label: 'Uruchom po starcie' }, { value: false, label: 'Pomiń' }], value: current, onChange: (v) => { form.runOnWake = v; ctx.rerender(); } });
+}
+
+// Powiadomienia (krok 5, Figma: „Tylko o porażce / Zawsze / Nigdy”): kiedy pisać i którym
+// kanałem. Adresy kanałów są w Ustawieniach, tu tylko wybór.
+function renderNotify(parent, ctx, form) {
+  const mode = form.notifyMode || defaultNotifyMode(form.type);
+  const body = ui.field(parent, { label: 'Powiadomienia', hint: mode === 'never' ? '' : 'Adresy Discorda i Telegrama ustawiasz w Ustawieniach.' });
+  ui.chipGroup(body, {
+    options: [{ value: 'failure', label: 'Tylko o porażce' }, { value: 'always', label: 'Zawsze' }, { value: 'never', label: 'Nigdy' }],
+    value: mode,
+    onChange: (v) => { form.notifyMode = v; ctx.rerender(); },
+  });
+  if (mode === 'never') return;
+  const channels = body.createDiv({ cls: 'puls-chips' });
+  ui.chip(channels, { label: 'Discord', active: form.discord, onClick: () => { form.discord = !form.discord; ctx.rerender(); } });
+  ui.chip(channels, { label: 'Telegram', active: form.telegram, onClick: () => { form.telegram = !form.telegram; ctx.rerender(); } });
 }
 
 function renderDeleteZone(root, ctx, job) {

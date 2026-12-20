@@ -15,6 +15,8 @@ const TITLE_BY_STATUS = {
 
 function runTitle(run) {
   if (run.result_note) return run.result_note;
+  // Kolejka z powodem (krok 5: „Czeka na limit konta do 15:00”) mówi więcej niż „Czeka w kolejce”.
+  if (run.status === 'queued' && run.error_msg) return run.error_msg;
   if (TITLE_BY_STATUS[run.status]) return TITLE_BY_STATUS[run.status];
   if (run.error_msg) return run.error_msg;
   return describeStatus(run.status).label;

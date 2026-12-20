@@ -15,7 +15,18 @@ test('rutyna z API → formularz → to samo ciało (bez zmian przy zapisie bez 
   assert.deepEqual(out.payload, {
     name: 'Skrzynka', enabled: 1, job_type: 'claude', cron_expr: '30 8 * * 1-5', run_on_wake: 1,
     max_retries: 2, discord_notify: 0, telegram_notify: 1, skill_name: 'inbox', arguments: 'sprawdź',
+    notify_mode: 'always', model: '', limit_policy: 'wait',
   });
+});
+
+test('krok 5: model, tryb powiadomień i polityka limitu w obie strony; domyślne dla skryptu', () => {
+  const full = f.formToPayload(f.jobToForm({ ...job, model: 'haiku', notify_mode: 'never', limit_policy: 'skip' }));
+  assert.deepEqual([full.payload.model, full.payload.notify_mode, full.payload.limit_policy], ['haiku', 'never', 'skip']);
+  const script = f.formToPayload({ ...f.emptyForm(), name: 'Kopia', type: 'script', command: 'backup.mjs' });
+  assert.equal(script.payload.notify_mode, 'failure');
+  assert.equal(script.payload.model, undefined);
+  const fresh = f.formToPayload({ ...f.emptyForm(), name: 'x', instructions: 'y' });
+  assert.equal(fresh.payload.notify_mode, 'always');
 });
 
 test('własny cron przechodzi nietknięty', () => {
