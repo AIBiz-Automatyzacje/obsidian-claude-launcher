@@ -1,6 +1,8 @@
 'use strict';
 
-// Liczby ekranu Użycie (Figma 3): skala osi wykresu i etykiety dni. Czyste funkcje.
+// Liczby ekranu Użycie (Figma 3): skala osi wykresu, etykiety dni i limity konta. Czyste funkcje.
+
+const { parsePulsDate, formatShortDate } = require('./format');
 
 // Najmniejsza „okrągła” wartość ≥ max (1, 2, 5 × 10^n), żeby oś miała czytelne podziałki
 // (2 M, 1 M, 0 jak w makiecie). Pusty wykres dostaje skalę 1, nie 0 (dzielenie przez 0).
@@ -38,4 +40,44 @@ function rangeLabel(from, to, monthsGenitive) {
   return `${fd} ${monthsGenitive[fm - 1]} – ${td} ${monthsGenitive[tm - 1]}`;
 }
 
-module.exports = { niceMax, labelEvery, dayLabels, rangeLabel };
+// Okna limitu konta z Pulsa (rate_limit_event CLI). Nieznany typ zostaje nazwą techniczną,
+// żeby nowe okno od Anthropic było widać od razu, a nie znikało.
+const WINDOW_LABELS = {
+  five_hour: 'Okno 5 godzin',
+  seven_day: 'Tydzień',
+  seven_day_opus: 'Tydzień, Opus',
+  seven_day_sonnet: 'Tydzień, Sonnet',
+};
+const WINDOW_ORDER = Object.keys(WINDOW_LABELS);
+
+function windowLabel(type) {
+  return WINDOW_LABELS[type] || String(type);
+}
+
+function resetNote(resetsAt, now) {
+  const d = parsePulsDate(resetsAt);
+  if (!d) return '';
+  return `Reset ${formatShortDate(d, now)}`;
+}
+
+// { read_at, windows:[{type,status,percent,resets_at}] } + wstrzymanie → wiersze karty.
+// Procent nieznany = null (pasek bez wypełnienia, „–”), nie 0: 0 % kłamałoby, że okno puste.
+function limitRows(limits, hold, now = new Date()) {
+  const windows = limits && Array.isArray(limits.windows) ? limits.windows : [];
+  const rank = (t) => { const i = WINDOW_ORDER.indexOf(t); return i === -1 ? WINDOW_ORDER.length : i; };
+  const rows = [...windows]
+    .sort((a, b) => rank(a.type) - rank(b.type) || String(a.type).localeCompare(String(b.type)))
+    .map((w) => {
+      const n = Number(w.percent);
+      const percent = w.percent === null || w.percent === undefined || !Number.isFinite(n) ? null : Math.max(0, Math.min(100, Math.round(n)));
+      return { type: w.type, label: windowLabel(w.type), percent, full: w.status === 'rejected' || percent === 100, note: resetNote(w.resets_at, now) };
+    });
+  const holdUntil = hold ? parsePulsDate(hold.until) : null;
+  return {
+    rows,
+    readAt: limits && limits.read_at ? `odczyt ${formatShortDate(limits.read_at, now)}` : '',
+    hold: holdUntil ? `Rutyny czekają na reset limitu do ${formatShortDate(holdUntil, now)}` : '',
+  };
+}
+
+module.exports = { niceMax, labelEvery, dayLabels, rangeLabel, windowLabel, limitRows };

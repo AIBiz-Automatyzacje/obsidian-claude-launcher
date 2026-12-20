@@ -19,7 +19,17 @@ function emptyForm() {
     maxRetries: 1,
     discord: false,
     telegram: false,
+    // Krok 5: model, tryb powiadomień i polityka limitu. null = domyślne dla typu.
+    model: '',
+    notifyMode: null,
+    limitPolicy: 'wait',
   };
+}
+
+// Domyślny tryb powiadomień: rutyna Claude raportuje zawsze, skrypt tylko o porażce
+// (skrypt bez błędu nie ma czego zgłaszać — wzór: Rerun).
+function defaultNotifyMode(type) {
+  return type === 'script' ? 'failure' : 'always';
 }
 
 function jobToForm(job) {
@@ -35,6 +45,10 @@ function jobToForm(job) {
     maxRetries: Number.isInteger(job.max_retries) ? job.max_retries : 1,
     discord: Boolean(job.discord_notify),
     telegram: Boolean(job.telegram_notify),
+    model: job.model || '',
+    // Pusty w Pulsie = zachowanie sprzed 2.0, czyli „zawsze”.
+    notifyMode: job.notify_mode || 'always',
+    limitPolicy: job.limit_policy || 'wait',
   };
 }
 
@@ -92,6 +106,7 @@ function formToPayload(form) {
     max_retries: retries,
     discord_notify: form.discord ? 1 : 0,
     telegram_notify: form.telegram ? 1 : 0,
+    notify_mode: form.notifyMode || defaultNotifyMode(form.type),
   };
   if (payload.job_type === 'script') {
     payload.command = String(form.command).trim();
@@ -100,8 +115,10 @@ function formToPayload(form) {
   } else {
     payload.skill_name = String(form.skill || '').trim();
     payload.arguments = String(form.instructions || '');
+    payload.model = String(form.model || '');
+    payload.limit_policy = form.limitPolicy === 'skip' ? 'skip' : 'wait';
   }
   return { ok: true, payload };
 }
 
-module.exports = { MESSAGES, emptyForm, jobToForm, formToPayload };
+module.exports = { MESSAGES, emptyForm, jobToForm, formToPayload, defaultNotifyMode };

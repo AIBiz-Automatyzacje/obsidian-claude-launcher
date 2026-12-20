@@ -24,3 +24,9 @@ test('noteFor: trwający, przerwany, nieudany bez notatki', () => {
   assert.equal(noteFor({ status: 'killed' }), 'Przebieg zatrzymany przyciskiem „Przerwij”.');
   assert.equal(noteFor({ status: 'failed', error_msg: 'Timeout' }), 'Timeout');
 });
+
+test('runTitle: kolejka z powodem (krok 5) pokazuje powód', () => {
+  assert.equal(runTitle({ status: 'queued', error_msg: 'Czeka na limit konta do 15:00' }), 'Czeka na limit konta do 15:00');
+  assert.equal(runTitle({ status: 'queued' }), 'Czeka w kolejce');
+  assert.equal(runTitle({ status: 'skipped', error_msg: 'Pominięty: limit konta do 15:00' }), 'Pominięty: limit konta do 15:00');
+});
