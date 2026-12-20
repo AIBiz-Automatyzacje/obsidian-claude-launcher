@@ -437,7 +437,7 @@ async function renderRecentRuns(root, ctx, job) {
   for (const run of runs) {
     const row = list.createDiv({ cls: 'puls-run-row' });
     const text = row.createDiv({ cls: 'puls-run-text' });
-    text.createDiv({ cls: 'puls-run-title', text: run.summary || TRIGGER_LABEL[run.trigger_type] || 'Przebieg' });
+    text.createDiv({ cls: 'puls-run-title', text: run.result_note || TRIGGER_LABEL[run.trigger_type] || 'Przebieg' });
     const started = parsePulsDate(run.started_at);
     const finished = parsePulsDate(run.finished_at);
     const meta = [formatShortDate(run.started_at)];
