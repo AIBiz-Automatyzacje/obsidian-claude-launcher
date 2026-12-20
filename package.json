@@ -8,6 +8,7 @@
   },
   "devDependencies": {
     "@hugeicons/core-free-icons": "4.5.0",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "fast-check": "5.0.1"
   }
 }

@@ -12,4 +12,6 @@ await build({
   outfile: 'main.js',
   logLevel: 'info',
   legalComments: 'inline',
+  // MIT wymaga dołączenia noty; pliki ikon jej nie mają, więc dokładamy ją sami.
+  banner: { js: '/* Ikony: Hugeicons (@hugeicons/core-free-icons), licencja MIT, (c) 2025 Hugeicons. Pełny tekst: THIRD_PARTY_LICENSES.md */' },
 });

@@ -1,29 +1,35 @@
 'use strict';
 
-// Karta Pulsa w Obsidianie: wąski pasek ikon bez podpisów (podpowiedź po najechaniu),
-// przełącznik Lokalny/Serwer w lewym górnym rogu i treść ekranu. Makiety: Figma, strona
-// „v3 — z audytu”. Ekrany Rutyny/Harmonogram/Użycie/Historia/Ustawienia dochodzą w
-// krokach 3–4; tu jest szkielet, stany połączenia i podsumowanie z /api/status.
+// Karta Pulsa w Obsidianie: pasek ikon bez podpisów (podpowiedź po najechaniu), nagłówek
+// z przełącznikiem serwera i stanem, treść ekranu. Makiety: Figma, strona v3 (680 px) i
+// sekcja „Układ kompaktowy 460”. Ekrany Harmonogram/Użycie/Historia/Ustawienia dochodzą
+// w kroku 4.
 
-const { ItemView, Menu, Modal, Setting, Notice } = require('obsidian');
-const { iconSvg } = require('./icons');
+const { ItemView, Menu, Modal, Setting } = require('obsidian');
+const ui = require('./ui');
 const { checkServer, POLL_MS } = require('./connection');
 const { addServer, removeServer, LOCAL_ID } = require('./servers');
+const { createPulsApi } = require('./api');
+const { layoutFor } = require('./layout');
+const { renderRoutines } = require('./screens/routines');
 
 const VIEW_TYPE = 'puls-view';
 
 const SCREENS = [
-  { id: 'routines', label: 'Rutyny', icon: 'routines' },
+  { id: 'routines', label: 'Rutyny', icon: 'routines', render: renderRoutines },
   { id: 'schedule', label: 'Harmonogram', icon: 'schedule' },
   { id: 'usage', label: 'Użycie', icon: 'usage' },
   { id: 'history', label: 'Historia', icon: 'history' },
   { id: 'settings', label: 'Ustawienia', icon: 'settings' },
 ];
 
-function setIcon(el, name, size) {
-  // Treść SVG pochodzi wyłącznie z pakietu ikon (stałe), nie z odpowiedzi serwera.
-  el.innerHTML = iconSvg(name, size);
-}
+const PHASE_LABEL = {
+  checking: 'Łączę się…',
+  online: 'Działa',
+  offline: 'Brak połączenia',
+  forbidden: 'Odmowa dostępu',
+  error: 'Błąd Pulsa',
+};
 
 class AddServerModal extends Modal {
   constructor(app, onSubmit) {
@@ -58,8 +64,13 @@ class PulsView extends ItemView {
     super(leaf);
     this.puls = puls;
     this.screen = 'routines';
+    this.params = {};
+    // Stan ekranów (filtr, formularz w edycji) przeżywa przerysowania i zmianę ekranu.
+    this.screenState = {};
     this.state = { phase: 'checking' };
+    this.layout = 'normal';
     this.checking = null;
+    this.renderSeq = 0;
   }
 
   getViewType() { return VIEW_TYPE; }
@@ -67,8 +78,24 @@ class PulsView extends ItemView {
   getIcon() { return 'puls-pulse'; }
 
   async onOpen() {
-    this.containerEl.children[1].empty();
-    this.root = this.containerEl.children[1].createDiv({ cls: 'puls-view' });
+    const host = this.containerEl.children[1];
+    host.empty();
+    host.addClass('puls-host');
+    this.root = host.createDiv({ cls: 'puls-view' });
+    this.layout = layoutFor(host.clientWidth);
+    // Kompakt ↔ zwykły załatwia CSS; przerysowanie tylko przy przejściu przez próg
+    // szerokiego, bo wtedy zmienia się struktura (dwie kolumny).
+    const observer = new ResizeObserver(() => {
+      const next = layoutFor(host.clientWidth);
+      if ((next === 'wide') !== (this.layout === 'wide')) {
+        this.layout = next;
+        this.render();
+      } else {
+        this.layout = next;
+      }
+    });
+    observer.observe(host);
+    this.register(() => observer.disconnect());
     this.render();
     this.registerInterval(window.setInterval(() => this.refresh(), POLL_MS));
     await this.refresh();
@@ -86,10 +113,13 @@ class PulsView extends ItemView {
     this.checking = checkServer({ server, client: this.puls.clientFor(server), capabilityCache: this.puls.capabilities })
       .then((state) => {
         // Odpowiedź dla serwera, z którego użytkownik zdążył się przełączyć, odrzucamy.
-        if (state.serverId === this.activeServer().id) {
-          this.state = state;
-          this.render();
-        }
+        if (state.serverId !== this.activeServer().id) return;
+        const changed = state.phase !== this.state.phase;
+        this.state = state;
+        // Sprawdzenie co 10 s nie może przerysować ekranu: zgubiłoby edycję formularza
+        // i fokus. Przy tej samej fazie odświeżamy tylko kropkę stanu.
+        if (changed) this.render();
+        else this.renderStatus();
       })
       .finally(() => { this.checking = null; });
     return this.checking;
@@ -98,8 +128,16 @@ class PulsView extends ItemView {
   async switchServer(id) {
     await this.puls.saveSettings({ ...this.puls.settings(), active: id });
     this.state = { phase: 'checking' };
+    this.screenState = {};
+    this.params = {};
     this.render();
     await this.refresh();
+  }
+
+  navigate(screen, params = {}) {
+    this.screen = screen;
+    this.params = params;
+    this.render();
   }
 
   openServerMenu(evt) {
@@ -130,83 +168,128 @@ class PulsView extends ItemView {
     menu.showAtMouseEvent(evt);
   }
 
-  render() {
-    if (!this.root) return;
-    this.root.empty();
+  renderRail() {
     const rail = this.root.createDiv({ cls: 'puls-rail' });
     for (const screen of SCREENS) {
-      const btn = rail.createEl('button', { cls: 'puls-rail-btn clickable-icon', attr: { 'aria-label': screen.label } });
+      const btn = rail.createEl('button', { cls: 'puls-rail-btn', attr: { 'aria-label': screen.label, 'data-tooltip-position': 'right' } });
       if (screen.id === this.screen) btn.addClass('is-active');
-      setIcon(btn, screen.icon, 20);
-      btn.addEventListener('click', () => { this.screen = screen.id; this.render(); });
+      ui.icon(btn, screen.icon, 22);
+      btn.addEventListener('click', () => this.navigate(screen.id));
     }
+  }
 
-    const main = this.root.createDiv({ cls: 'puls-main' });
-    const top = main.createDiv({ cls: 'puls-top' });
+  renderHeader(main) {
     const server = this.activeServer();
+    const top = main.createDiv({ cls: 'puls-top' });
     const switcher = top.createEl('button', { cls: 'puls-switcher', attr: { 'aria-label': 'Przełącz serwer' } });
-    const icon = switcher.createSpan({ cls: 'puls-switcher-icon' });
-    setIcon(icon, server.kind === 'local' ? 'local' : 'server', 16);
-    switcher.createSpan({ text: server.name });
-    switcher.createSpan({ cls: `puls-dot is-${this.state.phase}` });
+    ui.icon(switcher, server.kind === 'local' ? 'local' : 'server', 16);
+    switcher.createSpan({ cls: 'puls-switcher-name', text: server.name });
+    ui.icon(switcher, 'arrowDown', 14, 'puls-faint');
     switcher.addEventListener('click', (evt) => this.openServerMenu(evt));
-    top.createDiv({ cls: 'puls-title', text: SCREENS.find((s) => s.id === this.screen).label });
+    top.createDiv({ cls: 'puls-spacer' });
+    this.statusEl = top.createDiv({ cls: 'puls-conn' });
+    this.renderStatus();
+  }
 
+  renderStatus() {
+    if (!this.statusEl) return;
+    const { phase } = this.state;
+    this.statusEl.empty();
+    // W kompakcie zostaje sama kropka, tekst idzie do podpowiedzi (Figma K1).
+    this.statusEl.setAttr('aria-label', PHASE_LABEL[phase] || phase);
+    this.statusEl.createSpan({ cls: `puls-dot is-${phase}` });
+    this.statusEl.createSpan({ cls: 'puls-conn-text', text: PHASE_LABEL[phase] || phase });
+  }
+
+  render() {
+    if (!this.root) return;
+    const seq = ++this.renderSeq;
+    this.root.empty();
+    this.root.toggleClass('is-wide', this.layout === 'wide');
+    this.renderRail();
+    const main = this.root.createDiv({ cls: 'puls-main' });
+    this.renderHeader(main);
     const body = main.createDiv({ cls: 'puls-body' });
+    const server = this.activeServer();
+
     if (this.state.phase === 'checking') {
       body.createDiv({ cls: 'puls-muted', text: 'Łączę się z Pulsem…' });
-    } else if (this.state.phase === 'online') {
-      this.renderOnline(body);
-    } else {
-      this.renderProblem(body, server);
+      return;
     }
+    if (this.state.phase !== 'online') {
+      this.renderProblem(body, server);
+      return;
+    }
+    const screen = SCREENS.find((s) => s.id === this.screen) || SCREENS[0];
+    if (!screen.render) {
+      this.renderComingSoon(body, screen);
+      return;
+    }
+    const ctx = this.screenContext(server, screen, seq);
+    screen.render(body, ctx).catch((err) => {
+      // Ekran zwraca błędy API jako tekst; tu trafia tylko błąd programisty.
+      console.error('[puls] ekran', screen.id, err);
+      if (seq === this.renderSeq) body.createDiv({ cls: 'puls-form-error', text: `Ekran się nie wyświetlił: ${err.message}` });
+    });
+  }
+
+  screenContext(server, screen, seq) {
+    const capabilities = this.state.capabilities;
+    if (!this.screenState[screen.id]) this.screenState[screen.id] = {};
+    return {
+      api: createPulsApi(this.puls.clientFor(server)),
+      has: (name) => Boolean(capabilities && capabilities.list.includes(name)),
+      state: this.screenState[screen.id],
+      params: this.params,
+      layout: this.layout,
+      app: this.app,
+      baseUrl: server.baseUrl,
+      // Ekran rysuje się asynchronicznie; po nowszym renderze stary nie dopisuje treści.
+      isCurrent: () => seq === this.renderSeq,
+      navigate: (id, params) => this.navigate(id, params),
+      rerender: () => this.render(),
+    };
+  }
+
+  renderComingSoon(body, screen) {
+    const box = body.createDiv({ cls: 'puls-empty' });
+    const circle = box.createDiv({ cls: 'puls-empty-circle' });
+    ui.icon(circle, screen.icon, 30);
+    box.createDiv({ cls: 'puls-empty-title', text: screen.label });
+    box.createDiv({ cls: 'puls-empty-desc', text: 'Ten ekran powstaje. Na razie zajrzyj do panelu Pulsa w przeglądarce.' });
   }
 
   renderProblem(body, server) {
     const box = body.createDiv({ cls: 'puls-empty' });
-    setIcon(box.createDiv({ cls: 'puls-empty-icon' }), 'offline', 32);
+    const circle = box.createDiv({ cls: 'puls-empty-circle' });
+    ui.icon(circle, 'offline', 30);
     const { phase, message } = this.state;
+    const title = (text) => box.createDiv({ cls: 'puls-empty-title', text });
+    const desc = (text) => box.createDiv({ cls: 'puls-empty-desc', text });
     if (phase === 'offline' && server.kind === 'local' && !server.installDir) {
-      box.createEl('h4', { text: 'Puls nie jest zainstalowany na tym komputerze' });
-      box.createDiv({ cls: 'puls-muted', text: 'Puls odpala Twoje rutyny o wybranej porze, także przy zamkniętym Obsidianie.' });
+      title('Puls nie jest zainstalowany na tym komputerze');
+      desc('Puls odpala Twoje rutyny o wybranej porze, także przy zamkniętym Obsidianie.');
     } else if (phase === 'offline') {
-      box.createEl('h4', { text: server.kind === 'local' ? 'Puls nie odpowiada na tym komputerze' : `Brak połączenia z „${server.name}”` });
-      box.createDiv({ cls: 'puls-muted', text: server.kind === 'local'
+      title(server.kind === 'local' ? 'Puls nie odpowiada na tym komputerze' : `Brak połączenia z „${server.name}”`);
+      desc(server.kind === 'local'
         ? 'Autostart powinien go podnieść w ciągu kilku minut. Jeśli to nie pomoże, zainstaluj Pulsa ponownie.'
-        : 'Sprawdź, czy Tailscale jest włączony i czy serwer działa.' });
+        : 'Sprawdź, czy Tailscale jest włączony i czy serwer działa.');
     } else if (phase === 'forbidden') {
-      box.createEl('h4', { text: 'Puls odmówił dostępu' });
-      box.createDiv({ cls: 'puls-muted', text: 'Sprawdź token API w ustawieniach serwera.' });
+      title('Puls odmówił dostępu');
+      desc('Sprawdź token API w ustawieniach serwera.');
     } else {
-      box.createEl('h4', { text: 'Puls odpowiedział błędem' });
+      title('Puls odpowiedział błędem');
     }
     if (message) box.createDiv({ cls: 'puls-error-detail', text: message });
     const actions = box.createDiv({ cls: 'puls-actions' });
-    const retry = actions.createEl('button', { text: 'Spróbuj ponownie' });
-    retry.addEventListener('click', () => this.refresh());
+    ui.button(actions, { label: 'Spróbuj ponownie', onClick: () => this.refresh() });
     if (server.kind === 'local' && typeof this.puls.installPuls === 'function') {
-      const install = actions.createEl('button', { cls: 'mod-cta', text: server.installDir ? 'Zainstaluj ponownie' : 'Zainstaluj Pulsa' });
-      install.addEventListener('click', () => this.puls.installPuls());
+      ui.button(actions, {
+        label: server.installDir ? 'Zainstaluj ponownie' : 'Zainstaluj Pulsa',
+        variant: 'primary',
+        onClick: () => this.puls.installPuls(),
+      });
     }
-  }
-
-  renderOnline(body) {
-    const s = this.state.status;
-    const stats = body.createDiv({ cls: 'puls-stats' });
-    const stat = (label, value) => {
-      const el = stats.createDiv({ cls: 'puls-stat' });
-      el.createDiv({ cls: 'puls-stat-value', text: String(value) });
-      el.createDiv({ cls: 'puls-stat-label', text: label });
-    };
-    stat('Aktywne rutyny', `${s.enabled_jobs ?? '–'} / ${s.total_jobs ?? '–'}`);
-    stat('Dziś udane', s.today_success ?? '–');
-    stat('Dziś nieudane', s.today_failed ?? '–');
-    stat('Teraz pracuje', Array.isArray(s.current_runs) ? s.current_runs.length : (s.current_run ? 1 : 0));
-
-    const meta = body.createDiv({ cls: 'puls-muted puls-meta' });
-    const revision = s.version && s.version.revision ? String(s.version.revision).slice(0, 7) : 'nieznana';
-    meta.setText(`Wersja ${revision} · API ${this.state.capabilities ? this.state.capabilities.apiVersion : 1}`);
-    body.createDiv({ cls: 'puls-muted', text: 'Ten ekran powstaje — na razie zarządzaj rutynami w panelu Pulsa w przeglądarce.' });
   }
 }
 

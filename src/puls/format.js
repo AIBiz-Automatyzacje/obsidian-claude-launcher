@@ -1,0 +1,64 @@
+'use strict';
+
+// Liczby i czasy w kartach. Tokeny w K/M/B z polskim przecinkiem, bez dolarów
+// (decyzja z makiet v3: przy subskrypcji koszt API nie jest rachunkiem kursanta).
+
+function formatTokens(n) {
+  if (n === null || n === undefined || n === '') return '–';
+  const v = Number(n);
+  if (!Number.isFinite(v) || v < 0) return '–';
+  if (Math.round(v) < 1000) return String(Math.round(v));
+  // Od najmniejszej jednostki w górę: zaokrąglenie może dać 1000 danej jednostki
+  // (999 950 → „1000K”), wtedy bierzemy następną.
+  const units = [[1e3, 'K'], [1e6, 'M'], [1e9, 'B']];
+  for (const [size, unit] of units) {
+    const x = v / size;
+    const rounded = x >= 100 ? Math.round(x) : Math.round(x * 10) / 10;
+    if (rounded < 1000 || unit === 'B') return `${String(rounded).replace('.', ',')}${unit}`;
+  }
+  return '–';
+}
+
+function formatDuration(ms) {
+  const v = Number(ms);
+  if (!Number.isFinite(v) || v < 0) return '–';
+  const s = Math.round(v / 1000);
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min ${s % 60} s`;
+  return `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+// Puls zapisuje czasy jako „YYYY-MM-DD HH:MM:SS” w UTC (datetime('now') SQLite) albo ISO.
+function parsePulsDate(value) {
+  if (!value) return null;
+  const text = String(value);
+  const iso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(text) ? `${text.replace(' ', 'T')}Z` : text;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function formatRelative(value, now = new Date()) {
+  const d = parsePulsDate(value);
+  if (!d) return '–';
+  const diff = d.getTime() - now.getTime();
+  const abs = Math.abs(diff);
+  const min = Math.round(abs / 60000);
+  const text = min < 1 ? 'chwilę' : min < 60 ? `${min} min` : min < 1440 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} dni`;
+  if (min < 1) return diff >= 0 ? 'za chwilę' : 'przed chwilą';
+  return diff >= 0 ? `za ${text}` : `${text} temu`;
+}
+
+const WEEKDAY = ['nd', 'pon', 'wt', 'śr', 'czw', 'pt', 'sob'];
+
+// „pt 18.12, 8:30” jak w makietach; dzisiejsze jako „dziś, 13:30”. Czas lokalny.
+function formatShortDate(value, now = new Date()) {
+  const d = value instanceof Date ? value : parsePulsDate(value);
+  if (!d) return '–';
+  const time = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const sameDay = d.toDateString() === now.toDateString();
+  if (sameDay) return `dziś, ${time}`;
+  return `${WEEKDAY[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}, ${time}`;
+}
+
+module.exports = { formatTokens, formatDuration, parsePulsDate, formatRelative, formatShortDate };

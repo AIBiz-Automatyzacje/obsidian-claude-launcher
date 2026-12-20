@@ -1,28 +1,198 @@
-/* Karta Pulsa — makiety v3 (Figma). Kolory wyłącznie ze zmiennych Obsidiana, żeby
-   karta zgadzała się z motywem kursanta (jasnym i ciemnym). */
-.puls-view { display: flex; height: 100%; min-width: 0; }
-.puls-rail { display: flex; flex-direction: column; gap: 4px; padding: 8px 6px; border-right: 1px solid var(--background-modifier-border); }
-.puls-rail-btn { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: var(--icon-color); }
-.puls-rail-btn.is-active { color: var(--interactive-accent); background: var(--background-modifier-hover); }
+/* Karta Pulsa — makiety v3 (Figma) i układ kompaktowy (sekcja 34:4168).
+   Tokeny z makiet nazwane jak w Figmie; tła, ramki i tekst biorą zmienne Obsidiana
+   (domyślny ciemny motyw to dokładnie wartości z makiet), więc karta pasuje też do
+   jasnego motywu. Akcent i kolory stanów są stałe — to język Pulsa, nie motywu. */
+.puls-host {
+  --puls-tlo: var(--background-primary);
+  --puls-panel: var(--background-secondary);
+  --puls-ramka: var(--background-modifier-border);
+  --puls-pole: var(--background-modifier-border-hover);
+  --puls-tekst: var(--text-normal);
+  --puls-tekst2: var(--text-muted);
+  --puls-akcent: #fe6f00;
+  --puls-naakcencie: #1a1a1a;
+  --puls-zielony: #34d27b;
+  --puls-czerwony: #ff6b6b;
+  --puls-bursztyn: #ffb347;
+  --puls-niebieski: #6aa8ff;
+  --puls-akcent-14: rgb(254 111 0 / 14%);
+  --puls-czerwony-14: rgb(255 107 107 / 14%);
+  --puls-czerwony-50: rgb(255 107 107 / 50%);
+  --puls-bursztyn-14: rgb(255 179 71 / 14%);
+  --puls-mono: 'JetBrains Mono', var(--font-monospace);
+  container: puls-host / inline-size;
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.puls-view { display: flex; height: 100%; min-width: 0; background: var(--puls-tlo); color: var(--puls-tekst); font-size: 13px; }
+.puls-spacer { flex: 1; }
+.puls-grow { flex: 1; min-width: 0; }
+.puls-faint { color: var(--text-faint); }
+.puls-muted { color: var(--puls-tekst2); font-size: 12px; }
+.puls-icon { display: inline-flex; flex-shrink: 0; }
+.puls-icon.is-calm { color: var(--puls-tekst2); }
+.puls-icon.is-danger { color: var(--puls-czerwony); }
+.puls-icon.is-attention { color: var(--puls-bursztyn); }
+
+/* Pasek ekranów 56 px, przyciski 36, ikony 22; aktywny = akcent-14 + ikona w akcencie. */
+.puls-rail { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 56px; flex-shrink: 0; padding: 10px 0; border-right: 1px solid var(--puls-ramka); }
+.puls-rail-btn { width: 36px; height: 36px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 8px; border: none; background: transparent; box-shadow: none; color: var(--puls-tekst2); }
+.puls-rail-btn:hover { background: var(--puls-panel); color: var(--puls-tekst); }
+.puls-rail-btn.is-active { background: var(--puls-akcent-14); color: var(--puls-akcent); }
+
 .puls-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.puls-top { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--background-modifier-border); }
-.puls-switcher { display: inline-flex; align-items: center; gap: 6px; font-size: var(--font-ui-small); }
-.puls-switcher-icon { display: inline-flex; }
-.puls-title { font-weight: var(--font-semibold); }
+.puls-top { display: flex; align-items: center; gap: 8px; height: 52px; flex-shrink: 0; padding: 0 16px; border-bottom: 1px solid var(--puls-ramka); }
+.puls-switcher { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 8px; border: none; background: transparent; box-shadow: none; font-weight: 600; color: var(--puls-tekst); }
+.puls-switcher:hover { background: var(--puls-panel); }
+.puls-switcher-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+.puls-conn { display: inline-flex; align-items: center; gap: 6px; color: var(--puls-tekst2); font-size: 12px; }
 .puls-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-faint); }
-.puls-dot.is-online { background: var(--color-green); }
-.puls-dot.is-offline, .puls-dot.is-error, .puls-dot.is-forbidden { background: var(--color-red); }
-.puls-body { padding: 16px 12px; overflow-y: auto; }
-.puls-muted { color: var(--text-muted); font-size: var(--font-ui-small); }
-.puls-meta { margin: 12px 0 4px; }
-.puls-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
-.puls-stat { padding: 10px 12px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); }
-.puls-stat-value { font-size: 1.4em; font-weight: var(--font-semibold); font-variant-numeric: tabular-nums; }
-.puls-stat-label { color: var(--text-muted); font-size: var(--font-ui-smaller); }
-.puls-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 32px 16px; }
-.puls-empty h4 { margin: 4px 0 0; }
-.puls-empty-icon { color: var(--text-faint); }
-.puls-error-detail { font-family: var(--font-monospace); font-size: var(--font-ui-smaller); color: var(--text-faint); }
-.puls-actions { display: flex; gap: 8px; margin-top: 8px; }
-.puls-form-error { color: var(--text-error); font-size: var(--font-ui-small); }
-.puls-install-log { max-height: 320px; overflow: auto; font-size: var(--font-ui-smaller); white-space: pre-wrap; }
+.puls-dot.is-online { background: var(--puls-zielony); }
+.puls-dot.is-offline, .puls-dot.is-error, .puls-dot.is-forbidden { background: var(--puls-czerwony); }
+.puls-body { flex: 1; overflow-y: auto; padding: 16px; }
+
+/* Panele: osobne kontenery, żeby szczegóły w widoku szerokim brały zasady kompaktu. */
+.puls-pane { container: puls-pane / inline-size; display: flex; flex-direction: column; gap: 14px; min-width: 0; max-width: 548px; }
+.puls-split { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 16px; align-items: start; }
+.puls-split .puls-pane { max-width: none; }
+.puls-pane-placeholder { padding: 48px 16px; text-align: center; }
+
+/* Typografia */
+.puls-h1 { font-size: 18px; font-weight: 600; }
+.puls-h3 { font-size: 13px; font-weight: 600; }
+.puls-mono-small { font-family: var(--puls-mono); font-size: 11px; color: var(--puls-tekst2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* Przycisk v3: h32, padding 0/12, r8, 12 Medium */
+.puls-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 8px; font-size: 12px; font-weight: 500; box-shadow: none; white-space: nowrap; cursor: pointer; }
+.puls-btn.is-primary { background: var(--puls-akcent); color: var(--puls-naakcencie); border: none; }
+.puls-btn.is-primary:hover { filter: brightness(1.08); }
+.puls-btn.is-secondary { background: var(--puls-panel); color: var(--puls-tekst); border: 1px solid var(--puls-pole); }
+.puls-btn.is-quiet { background: transparent; color: var(--puls-tekst2); border: none; padding: 0 8px; }
+.puls-btn.is-danger { background: transparent; color: var(--puls-czerwony); border: 1px solid var(--puls-czerwony-50); }
+.puls-btn:disabled, .puls-btn.is-dimmed { opacity: 0.4; cursor: default; }
+.puls-btn .puls-label-short { display: none; }
+.puls-btn.has-icon-only .puls-label-full { display: none; }
+.puls-btn.has-icon-only { padding: 0; width: 32px; justify-content: center; }
+
+/* Chip v3: h28, r8; aktywny = tło ramki i obwódka tekst2 */
+.puls-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.puls-chip { height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--puls-ramka); background: transparent; box-shadow: none; color: var(--puls-tekst2); font-size: 12px; white-space: nowrap; }
+.puls-chip.is-active { background: var(--puls-ramka); border-color: var(--puls-tekst2); color: var(--puls-tekst); }
+
+/* Przełącznik v3: 36×20 */
+.puls-toggle { position: relative; width: 36px; height: 20px; padding: 0; border-radius: 10px; border: none; box-shadow: none; background: var(--puls-pole); flex-shrink: 0; cursor: pointer; }
+.puls-toggle-knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--puls-tekst); transition: transform 120ms ease; }
+.puls-toggle.is-on { background: var(--puls-akcent); }
+.puls-toggle.is-on .puls-toggle-knob { transform: translateX(16px); background: var(--puls-naakcencie); }
+
+/* Pole: etykieta 12 tekst2, wartość h34 r8 z obwódką pola */
+.puls-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.puls-field-label { font-size: 12px; color: var(--puls-tekst2); }
+.puls-field-hint { font-size: 11px; color: var(--puls-tekst2); }
+.puls-field-error { font-size: 11px; color: var(--puls-czerwony); }
+.puls-field-hint.is-empty { display: none; }
+.puls-field.has-error .puls-input { border-color: var(--puls-czerwony-50); }
+.puls-input { box-sizing: border-box; width: 100%; min-height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--puls-pole); background: var(--puls-tlo); color: var(--puls-tekst); font-size: 13px; display: flex; align-items: center; }
+.puls-input.is-mono { font-family: var(--puls-mono); font-size: 12px; }
+.puls-input.is-multiline { padding: 8px 10px; resize: vertical; font-family: inherit; }
+.puls-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+
+/* Karta: r10, tło panelu, ramka */
+.puls-card { background: var(--puls-panel); border: 1px solid var(--puls-ramka); border-radius: 10px; }
+.puls-bar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.puls-inline { display: inline-flex; align-items: center; gap: 8px; }
+.puls-label-inline { font-size: 12px; color: var(--puls-tekst2); }
+
+/* Do decyzji (nieudane i wymagające uwagi) */
+.puls-decide { padding: 4px 12px; }
+.puls-decide-row { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 8px; min-height: 44px; }
+.puls-decide-row + .puls-decide-row { border-top: 1px solid var(--puls-ramka); }
+.puls-decide-title { font-weight: 500; }
+.puls-decide-context { color: var(--puls-tekst2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Lista rutyn */
+.puls-list { overflow: hidden; }
+.puls-routine-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; cursor: pointer; }
+.puls-routine-row + .puls-routine-row { border-top: 1px solid var(--puls-ramka); }
+.puls-routine-row:hover, .puls-routine-row:focus-visible { background: var(--background-modifier-hover); outline: none; }
+.puls-routine-row.is-selected { background: var(--puls-akcent-14); }
+.puls-routine-row.is-disabled .puls-routine-name, .puls-routine-row.is-disabled .puls-routine-l2 { color: var(--puls-tekst2); }
+.puls-routine-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.puls-routine-l1 { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.puls-routine-name { flex-shrink: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.puls-routine-l2 { color: var(--puls-tekst2); font-size: 12px; }
+.puls-routine-l3 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 12px; }
+.puls-routine-result.is-danger { color: var(--puls-czerwony); }
+.puls-routine-result.is-attention { color: var(--puls-bursztyn); }
+.puls-routine-date { color: var(--puls-tekst2); }
+
+/* Status: spokojne = ikona + tekst; Nieudany i Wymaga uwagi = pigułka */
+.puls-status { display: inline-flex; align-items: center; gap: 4px; color: var(--puls-tekst2); font-size: 12px; white-space: nowrap; }
+.puls-pill { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 11px; font-size: 12px; white-space: nowrap; }
+.puls-pill.is-danger { background: var(--puls-czerwony-14); color: var(--puls-czerwony); }
+.puls-pill.is-attention { background: var(--puls-bursztyn-14); color: var(--puls-bursztyn); }
+
+/* Kiedy uruchamiać */
+.puls-when { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
+.puls-tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--puls-tlo); border: 1px solid var(--puls-ramka); }
+.puls-tab { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 6px; border: none; box-shadow: none; background: transparent; color: var(--puls-tekst2); font-size: 12px; }
+.puls-tab.is-active { background: var(--puls-ramka); color: var(--puls-tekst); }
+.puls-time { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--puls-pole); color: var(--puls-tekst2); }
+.puls-time-input { width: 52px; border: none; background: transparent; padding: 0; height: 24px; font-family: var(--puls-mono); color: var(--puls-tekst); }
+.puls-time .puls-select { min-height: 24px; height: 24px; border: none; padding: 0 4px; width: auto; }
+.puls-field-bare .puls-field-label, .puls-field-bare .puls-field-body { display: none; }
+.puls-link { color: var(--puls-akcent); font-size: 12px; cursor: pointer; }
+.puls-hint { font-size: 11px; color: var(--puls-tekst2); }
+.puls-warning { display: flex; gap: 8px; padding: 10px 12px; border-radius: 8px; background: var(--puls-bursztyn-14); color: var(--puls-bursztyn); font-size: 12px; }
+
+/* Przebiegi */
+.puls-section-head { margin-top: 4px; }
+.puls-run-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
+.puls-run-row + .puls-run-row { border-top: 1px solid var(--puls-ramka); }
+.puls-run-text { flex: 1; min-width: 0; }
+.puls-run-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.puls-run-meta { color: var(--puls-tekst2); font-size: 12px; }
+.puls-danger-zone { padding-top: 8px; border-top: 1px solid var(--puls-ramka); }
+
+/* Puste stany i brak połączenia */
+.puls-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 40px 16px; }
+.puls-empty-circle { width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--puls-panel); border: 1px solid var(--puls-ramka); color: var(--puls-tekst2); }
+.puls-empty-text { display: flex; flex-direction: column; gap: 6px; }
+.puls-empty-title { font-size: 15px; font-weight: 600; }
+.puls-empty-desc { color: var(--puls-tekst2); font-size: 12px; max-width: 380px; }
+.puls-error-detail { font-family: var(--puls-mono); font-size: 11px; color: var(--text-faint); }
+.puls-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+.puls-form-error { color: var(--puls-czerwony); font-size: 12px; }
+.puls-install-log { max-height: 320px; overflow: auto; font-size: 11px; white-space: pre-wrap; }
+
+/* === Kompakt: karta węższa niż 620 px (Figma K1–K5) === */
+@container puls-host (max-width: 619px) {
+  .puls-rail { width: 48px; gap: 4px; }
+  .puls-rail-btn { width: 32px; height: 32px; }
+  .puls-rail-btn svg { width: 20px; height: 20px; }
+  .puls-top { padding: 0 12px; }
+  .puls-conn-text { display: none; }
+  .puls-body { padding: 12px; }
+}
+
+/* Panel treści: 620 px karty = 532 px panelu (karta − pasek 56 − marginesy 2×16).
+   W widoku szerokim panel szczegółów ma ~480 px, więc też bierze te zasady. */
+@container puls-pane (max-width: 531px) {
+  .puls-btn.has-short .puls-label-full { display: none; }
+  .puls-btn.has-short .puls-label-short { display: inline; }
+  /* Do decyzji: opis pod tytułem, wiersz 52 px */
+  .puls-decide-row { grid-template-columns: auto 1fr auto; grid-template-areas: 'ikona tytul akcja' 'ikona opis akcja'; min-height: 52px; row-gap: 0; }
+  .puls-decide-row > .puls-icon { grid-area: ikona; }
+  .puls-decide-title { grid-area: tytul; }
+  .puls-decide-context { grid-area: opis; }
+  .puls-decide-row > .puls-btn { grid-area: akcja; }
+  .puls-routine-row { padding: 12px; }
+  /* Częstotliwość zawija się, godzina zostaje za przyciskami */
+  .puls-when .puls-bar { flex-wrap: wrap; }
+  .puls-when .puls-bar > .puls-spacer { display: none; }
+  .puls-when .puls-bar > .puls-chips { display: contents; }
+  .puls-when { padding: 12px; }
+  .puls-cols { grid-template-columns: minmax(0, 1fr); }
+  .puls-detail-head { flex-wrap: nowrap; }
+}

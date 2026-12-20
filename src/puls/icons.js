@@ -1,48 +1,65 @@
 'use strict';
 
-// Ikony Hugeicons (MIT, @hugeicons/core-free-icons) — wybór z zatwierdzonych makiet v3.
+// Ikony Hugeicons (MIT, © 2025 Hugeicons, @hugeicons/core-free-icons) — licencja w
+// THIRD_PARTY_LICENSES.md i w nagłówku main.js.
 // Pakiet trzyma ikonę jako listę [tag, atrybuty]; składamy z tego SVG 24×24.
 
-// Import po jednej ikonie: indeks pakietu w CJS ciągnie wszystkie ikony (7 MB w main.js).
+// Mapowanie z makiet v3 (Figma, nazwa ikony → komponent pakietu). Import po jednej
+// ikonie: indeks pakietu w CJS ciągnie wszystkie ikony (7 MB w main.js).
 const icon = (m) => m.default || m;
-const PulseRectangle01Icon = icon(require('@hugeicons/core-free-icons/PulseRectangle01Icon'));
-const RepeatIcon = icon(require('@hugeicons/core-free-icons/RepeatIcon'));
-const Calendar03Icon = icon(require('@hugeicons/core-free-icons/Calendar03Icon'));
-const ChartBarLineIcon = icon(require('@hugeicons/core-free-icons/ChartBarLineIcon'));
-const WorkHistoryIcon = icon(require('@hugeicons/core-free-icons/WorkHistoryIcon'));
-const Settings02Icon = icon(require('@hugeicons/core-free-icons/Settings02Icon'));
-const ComputerIcon = icon(require('@hugeicons/core-free-icons/ComputerIcon'));
-const ServerStack01Icon = icon(require('@hugeicons/core-free-icons/ServerStack01Icon'));
-const WifiDisconnected01Icon = icon(require('@hugeicons/core-free-icons/WifiDisconnected01Icon'));
-
 const ICONS = {
-  puls: PulseRectangle01Icon,
-  routines: RepeatIcon,
-  schedule: Calendar03Icon,
-  usage: ChartBarLineIcon,
-  history: WorkHistoryIcon,
-  settings: Settings02Icon,
-  local: ComputerIcon,
-  server: ServerStack01Icon,
-  offline: WifiDisconnected01Icon,
+  puls: icon(require('@hugeicons/core-free-icons/Pulse01Icon')),
+  routines: icon(require('@hugeicons/core-free-icons/RepeatIcon')),
+  schedule: icon(require('@hugeicons/core-free-icons/Calendar03Icon')),
+  usage: icon(require('@hugeicons/core-free-icons/ChartHistogramIcon')),
+  history: icon(require('@hugeicons/core-free-icons/TransactionHistoryIcon')),
+  settings: icon(require('@hugeicons/core-free-icons/SlidersHorizontalIcon')),
+  ok: icon(require('@hugeicons/core-free-icons/CheckmarkCircle02Icon')),
+  error: icon(require('@hugeicons/core-free-icons/CancelCircleIcon')),
+  attention: icon(require('@hugeicons/core-free-icons/Alert02Icon')),
+  quiet: icon(require('@hugeicons/core-free-icons/CircleMinusIcon')),
+  clock: icon(require('@hugeicons/core-free-icons/Clock01Icon')),
+  skipped: icon(require('@hugeicons/core-free-icons/NextIcon')),
+  resumed: icon(require('@hugeicons/core-free-icons/ArrowReloadHorizontalIcon')),
+  arrowDown: icon(require('@hugeicons/core-free-icons/ArrowDown01Icon')),
+  arrowLeft: icon(require('@hugeicons/core-free-icons/ArrowLeft01Icon')),
+  arrowRight: icon(require('@hugeicons/core-free-icons/ArrowRight01Icon')),
+  plus: icon(require('@hugeicons/core-free-icons/PlusSignIcon')),
+  play: icon(require('@hugeicons/core-free-icons/PlayIcon')),
+  copy: icon(require('@hugeicons/core-free-icons/Copy01Icon')),
+  webhook: icon(require('@hugeicons/core-free-icons/WebhookIcon')),
+  close: icon(require('@hugeicons/core-free-icons/Cancel01Icon')),
+  delete: icon(require('@hugeicons/core-free-icons/Delete02Icon')),
+  tick: icon(require('@hugeicons/core-free-icons/Tick02Icon')),
+  offline: icon(require('@hugeicons/core-free-icons/WifiDisconnected01Icon')),
+  local: icon(require('@hugeicons/core-free-icons/ComputerIcon')),
+  server: icon(require('@hugeicons/core-free-icons/ServerStack01Icon')),
 };
 
 const escapeAttr = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const kebab = (k) => k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
-function iconBody(name) {
+// Grubość kreski z makiet: max(1.2, 1.5 × rozmiar/24) — cienkie ikony nie giną w małych
+// rozmiarach, duże nie robią się grube. W viewBox 24 to wartość przeliczona z powrotem.
+function strokeFor(size) {
+  const px = Math.max(1.2, (1.5 * size) / 24);
+  return Math.round(((px * 24) / size) * 100) / 100;
+}
+
+function iconBody(name, size = 24) {
   const icon = ICONS[name];
   if (!icon) throw new Error(`Nieznana ikona: ${name}`);
+  const stroke = strokeFor(size);
   return icon.map(([tag, attrs]) => {
     const parts = Object.entries(attrs)
       .filter(([k]) => k !== 'key')
-      .map(([k, v]) => `${kebab(k)}="${escapeAttr(v)}"`);
+      .map(([k, v]) => `${kebab(k)}="${escapeAttr(k === 'strokeWidth' ? stroke : v)}"`);
     return `<${tag} ${parts.join(' ')}/>`;
   }).join('');
 }
 
 function iconSvg(name, size = 18) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none">${iconBody(name)}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none">${iconBody(name, size)}</svg>`;
 }
 
 // addIcon w Obsidianie oczekuje treści w viewBox 0 0 100 100 — skalujemy 24 → 100.
@@ -50,4 +67,4 @@ function ribbonIconBody(name) {
   return `<g transform="scale(4.1667)" fill="none">${iconBody(name)}</g>`;
 }
 
-module.exports = { ICONS, iconSvg, iconBody, ribbonIconBody };
+module.exports = { ICONS, iconSvg, iconBody, ribbonIconBody, strokeFor };
