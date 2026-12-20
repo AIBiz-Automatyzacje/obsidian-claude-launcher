@@ -16,7 +16,7 @@ test('readPulsSettings: śmieci z data.json odrzucone, aktywny wraca na lokalny'
     servers: [{ id: 'a', name: ' VPS ', url: 'http://1.2.3.4:7777' }, { id: 'local', url: 'http://x:1' }, { id: 'b', url: 'ftp://x' }, {}],
     active: 'b',
   });
-  assert.deepEqual(out, { servers: [{ id: 'a', name: 'VPS', url: 'http://1.2.3.4:7777', token: null }], active: 'local' });
+  assert.deepEqual(out, { servers: [{ id: 'a', name: 'VPS', url: 'http://1.2.3.4:7777', token: null }], active: 'local', localUrl: null });
   assert.deepEqual(s.readPulsSettings(null), s.defaultPulsSettings());
 });
 
@@ -29,4 +29,13 @@ test('addServer / removeServer i lista z lokalnym na początku', () => {
   const list = s.buildServerList(added.settings, { baseUrl: 'http://127.0.0.1:7777', installDir: '/i' });
   assert.deepEqual(list.map((x) => [x.id, x.kind]), [['local', 'local'], ['srv-1', 'remote']]);
   assert.deepEqual(s.removeServer(added.settings, 'srv-1'), { servers: [], active: 'local' });
+});
+
+test('localUrl (przegląd na instancji testowej): „Lokalny” wskazuje 7787, bez instalatora', () => {
+  const settings = s.readPulsSettings({ localUrl: 'http://127.0.0.1:7787/', servers: [] });
+  assert.equal(settings.localUrl, 'http://127.0.0.1:7787');
+  const [local] = s.buildServerList(settings, { baseUrl: 'http://127.0.0.1:7777', installDir: '/prod' });
+  assert.deepEqual(local, { id: 'local', kind: 'local', name: 'Lokalny (test)', baseUrl: 'http://127.0.0.1:7787', token: null, installDir: null, testInstance: true });
+  assert.equal(s.readPulsSettings({ localUrl: 'ftp://x' }).localUrl, null);
+  assert.equal(s.buildServerList(s.readPulsSettings({}), { baseUrl: 'http://127.0.0.1:7777', installDir: '/prod' })[0].baseUrl, 'http://127.0.0.1:7777');
 });

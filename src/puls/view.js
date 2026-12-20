@@ -260,7 +260,10 @@ class PulsView extends ItemView {
     const { phase, message } = this.state;
     const title = (text) => box.createDiv({ cls: 'puls-empty-title', text });
     const desc = (text) => box.createDiv({ cls: 'puls-empty-desc', text });
-    if (phase === 'offline' && server.kind === 'local' && !server.installDir) {
+    if (phase === 'offline' && server.testInstance) {
+      title('Instancja testowa nie odpowiada');
+      desc('Uruchom ją w worktree: scripts/dev/test-instance.sh (port 7787).');
+    } else if (phase === 'offline' && server.kind === 'local' && !server.installDir) {
       title('Puls nie jest zainstalowany na tym komputerze');
       desc('Puls odpala Twoje rutyny o wybranej porze, także przy zamkniętym Obsidianie.');
     } else if (phase === 'offline') {
@@ -277,7 +280,7 @@ class PulsView extends ItemView {
     if (message) box.createDiv({ cls: 'puls-error-detail', text: message });
     const actions = box.createDiv({ cls: 'puls-actions' });
     ui.button(actions, { label: 'Spróbuj ponownie', onClick: () => this.refresh() });
-    if (server.kind === 'local' && typeof this.puls.installPuls === 'function') {
+    if (server.kind === 'local' && !server.testInstance && typeof this.puls.installPuls === 'function') {
       ui.button(actions, {
         label: server.installDir ? 'Zainstaluj ponownie' : 'Zainstaluj Pulsa',
         variant: 'primary',
