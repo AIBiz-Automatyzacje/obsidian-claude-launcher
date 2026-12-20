@@ -19,7 +19,7 @@ function normalizeServerUrl(raw) {
 }
 
 function defaultPulsSettings() {
-  return { servers: [], active: LOCAL_ID };
+  return { servers: [], active: LOCAL_ID, localUrl: null };
 }
 
 function readPulsSettings(raw) {
@@ -34,12 +34,20 @@ function readPulsSettings(raw) {
     }))
     .filter((s) => s.id && s.id !== LOCAL_ID && s.url) : [];
   const active = servers.some((s) => s.id === raw.active) ? raw.active : LOCAL_ID;
-  return { servers, active };
+  // Przegląd na instancji testowej (scripts/dev/test-instance.sh, port 7787): „Lokalny”
+  // wskazuje ją zamiast produkcji z pliku instancji. Ustawiane tylko ręcznie w data.json.
+  const localUrl = normalizeServerUrl(raw.localUrl);
+  return { servers, active, localUrl };
 }
 
 function buildServerList(pulsSettings, localInstance) {
+  // Instancja testowa: bez katalogu instalacji i z flagą, przez którą karta nigdy nie
+  // proponuje „Zainstaluj Pulsa” — instalator nadpisałby produkcję na tym koncie.
+  const local = pulsSettings.localUrl
+    ? { id: LOCAL_ID, kind: 'local', name: 'Lokalny (test)', baseUrl: pulsSettings.localUrl, token: null, installDir: null, testInstance: true }
+    : { id: LOCAL_ID, kind: 'local', name: 'Lokalny', baseUrl: localInstance.baseUrl, token: null, installDir: localInstance.installDir };
   return [
-    { id: LOCAL_ID, kind: 'local', name: 'Lokalny', baseUrl: localInstance.baseUrl, token: null, installDir: localInstance.installDir },
+    local,
     ...pulsSettings.servers.map((s) => ({ id: s.id, kind: 'remote', name: s.name, baseUrl: s.url, token: s.token })),
   ];
 }
