@@ -2,3 +2,5 @@ node_modules/
 data.json
 .DS_Store
 *.zip
+# Budowane z src/ przez `npm run build` (w CI i przy wydaniu).
+/main.js
