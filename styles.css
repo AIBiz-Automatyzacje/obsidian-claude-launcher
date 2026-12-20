@@ -25,3 +25,4 @@
 .puls-error-detail { font-family: var(--font-monospace); font-size: var(--font-ui-smaller); color: var(--text-faint); }
 .puls-actions { display: flex; gap: 8px; margin-top: 8px; }
 .puls-form-error { color: var(--text-error); font-size: var(--font-ui-small); }
+.puls-install-log { max-height: 320px; overflow: auto; font-size: var(--font-ui-smaller); white-space: pre-wrap; }
