@@ -89,7 +89,7 @@ Ikonka z maskotką pojawi się w lewym pasku.
 <summary><b>Wolisz bez BRAT? Instalacja ręczna</b></summary>
 
 1. Pobierz plik `claude-launcher.zip` z [ostatniego wydania](../../releases/latest)
-2. Rozpakuj go do folderu `.obsidian/plugins/` w swoim vaultcie. Ma powstać katalog `claude-launcher` z plikami `main.js` i `manifest.json`
+2. Rozpakuj go do folderu `.obsidian/plugins/` w swoim vaultcie. Ma powstać katalog `claude-launcher` z plikami `main.js`, `manifest.json` i `styles.css`
 3. Obsidian → **Ustawienia** → **Dodatki** → kliknij ikonę odświeżania → włącz **Claude Code Launcher**
 
 Folder `.obsidian` jest ukryty. W Finderze pokażesz go skrótem `Cmd + Shift + .`, w Eksploratorze Windows zaznacz *Ukryte elementy* w zakładce *Widok*.
