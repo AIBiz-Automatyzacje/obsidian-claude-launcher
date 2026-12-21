@@ -85,6 +85,29 @@ function parseCron(expr) {
   return { kind: 'custom', cron: text };
 }
 
+// Najczęstsze harmonogramy, których nie da się wyklikać, a da się powiedzieć zdaniem.
+// Reszta zostaje zapisem crona: lepszy surowy zapis niż opis, który przekłamuje.
+function describeCustom(cron) {
+  const [mi, h, dom, mon, dow, ...rest] = cron.split(/\s+/);
+  if (rest.length || mon !== '*' || !isInt(mi, 0, 59)) return null;
+  if (dom === '*' && (dow === '*' || dow === '1-5')) {
+    const scope = dow === '*' ? 'Codziennie' : 'W dni robocze';
+    const hours = h.split(',');
+    if (hours.length > 1 && hours.length <= 4 && hours.every((x) => isInt(x, 0, 23))) {
+      return `${scope} o ${joinPolish(hours.map((x) => `${Number(x)}:${pad(Number(mi))}`))}`;
+    }
+    // Tylko dzielniki doby: `*/5` startuje od północy, więc ostatni odstęp byłby krótszy.
+    const every = /^\*\/(\d+)$/.exec(h);
+    if (every && dow === '*' && [2, 3, 4, 6, 8, 12].includes(Number(every[1]))) {
+      return `Co ${every[1]} ${Number(every[1]) <= 4 ? 'godziny' : 'godzin'}, o :${pad(Number(mi))}`;
+    }
+  }
+  if (dow === '*' && isInt(dom, 1, 31) && isInt(h, 0, 23)) {
+    return `${Number(dom)}. dnia miesiąca o ${Number(h)}:${pad(Number(mi))}`;
+  }
+  return null;
+}
+
 function describeCron(expr) {
   const s = parseCron(expr);
   switch (s.kind) {
@@ -98,7 +121,7 @@ function describeCron(expr) {
     }
     case 'interval': return s.minutes === 1 ? 'Co minutę' : `Co ${s.minutes} min`;
     case 'hourly': return `Co godzinę, o :${pad(s.minute)}`;
-    default: return `Własny harmonogram: ${s.cron}`;
+    default: return describeCustom(s.cron) || `Własny harmonogram: ${s.cron}`;
   }
 }
 

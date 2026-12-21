@@ -106,6 +106,18 @@ function select(parent, { options, value, mono, onChange }) {
   return el;
 }
 
+// Wiersz działający jak przycisk: klik, Enter i spacja. Klawisz tylko z samego wiersza —
+// Enter na przełączniku w środku nie może przy okazji otwierać rutyny.
+function activate(el, onActivate) {
+  el.setAttr('tabindex', '0');
+  el.addEventListener('click', onActivate);
+  el.addEventListener('keydown', (e) => {
+    if (e.target !== el || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    onActivate(e);
+  });
+}
+
 function card(parent, cls = '') {
   return parent.createDiv({ cls: `puls-card ${cls}`.trim() });
 }
@@ -118,4 +130,4 @@ function status(parent, statusName) {
   return el;
 }
 
-module.exports = { icon, button, chip, chipGroup, toggle, field, setFieldError, textInput, textArea, select, card, status };
+module.exports = { activate, icon, button, chip, chipGroup, toggle, field, setFieldError, textInput, textArea, select, card, status };

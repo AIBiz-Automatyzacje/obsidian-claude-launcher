@@ -80,3 +80,16 @@ test('skrypt sprawdzający (#16): roundtrip, tylko dla skilli, zła ścieżka �
   assert.equal(script.ok, true);
   assert.equal('check_script' in script.payload, false);
 });
+
+test('„Na sygnał”: zapis bez crona, a błąd niewidocznego harmonogramu nie blokuje „Zapisz”', () => {
+  const form = { ...f.emptyForm(), name: 'x', instructions: 'y', schedule: { kind: 'custom', cron: 'zle' } };
+  assert.equal(f.formToPayload(form).ok, false);
+  const out = f.formToPayload(form, { onSignal: true });
+  assert.equal(out.ok, true);
+  assert.equal(out.payload.cron_expr, '');
+});
+
+test('modelOptions: model spoza listy zostaje widoczny i wybrany', () => {
+  assert.deepEqual(f.modelOptions('opus').map((o) => o.value), ['', 'sonnet', 'opus', 'haiku']);
+  assert.deepEqual(f.modelOptions('claude-opus-5-6').at(-1), { value: 'claude-opus-5-6', label: 'claude-opus-5-6' });
+});

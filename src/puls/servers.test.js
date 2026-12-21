@@ -28,7 +28,10 @@ test('addServer / removeServer i lista z lokalnym na początku', () => {
   assert.equal(added.settings.active, 'srv-1');
   const list = s.buildServerList(added.settings, { baseUrl: 'http://127.0.0.1:7777', installDir: '/i' });
   assert.deepEqual(list.map((x) => [x.id, x.kind]), [['local', 'local'], ['srv-1', 'remote']]);
-  assert.deepEqual(s.removeServer(added.settings, 'srv-1'), { servers: [], active: 'local' });
+  assert.deepEqual(s.removeServer(added.settings, 'srv-1'), { servers: [], active: 'local', localUrl: null });
+  // Instancja testowa: usunięcie serwera nie może po cichu przełączyć „Lokalnego” na produkcję.
+  const test = { ...added.settings, localUrl: 'http://127.0.0.1:7787' };
+  assert.equal(s.removeServer(test, 'srv-1').localUrl, 'http://127.0.0.1:7787');
 });
 
 test('localUrl (przegląd na instancji testowej): „Lokalny” wskazuje 7787, bez instalatora', () => {

@@ -19,10 +19,12 @@ function createPulsApi(client) {
     deleteWebhook: (jobId) => client.del(`/api/jobs/${id(jobId)}/webhook`),
     skills: () => client.get('/api/skills'),
     recentRuns: (perJob = 5) => client.get(`/api/runs/recent?per_job=${id(perJob)}`),
-    runs: ({ jobId, limit = 20, status } = {}) => {
+    runs: ({ jobId, limit = 20, status, hideRoutine = false, hideQuiet = false } = {}) => {
       const q = new URLSearchParams({ limit: String(limit), fields: 'meta' });
       if (jobId) q.set('job_id', String(jobId));
       if (status) q.set('status', status);
+      if (hideRoutine) q.set('hide_routine', '1');
+      if (hideQuiet) q.set('hide_quiet', '1');
       return client.get(`/api/runs?${q}`);
     },
     run: (runId) => client.get(`/api/runs/${id(runId)}`),

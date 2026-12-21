@@ -61,7 +61,8 @@ function addServer(pulsSettings, { name, url, token }, makeId = () => `srv-${Dat
 
 function removeServer(pulsSettings, id) {
   const servers = pulsSettings.servers.filter((s) => s.id !== id);
-  return { servers, active: pulsSettings.active === id ? LOCAL_ID : pulsSettings.active };
+  // Reszta ustawień zostaje: bez `localUrl` instancja testowa po cichu wracała na produkcję.
+  return { ...pulsSettings, servers, active: pulsSettings.active === id ? LOCAL_ID : pulsSettings.active };
 }
 
 module.exports = { LOCAL_ID, normalizeServerUrl, defaultPulsSettings, readPulsSettings, buildServerList, addServer, removeServer };

@@ -68,11 +68,16 @@ function limitRows(limits, hold, now = new Date()) {
   const rows = [...windows]
     .sort((a, b) => rank(a.type) - rank(b.type) || String(a.type).localeCompare(String(b.type)))
     .map((w) => {
+      // Odczyt pochodzi z ostatniego przebiegu. Po resecie stary procent (i czerwony pasek)
+      // kłamałby, że konto wciąż stoi — pokazujemy brak danych do następnego przebiegu.
+      const reset = parsePulsDate(w.resets_at);
+      if (reset && reset <= now) return { type: w.type, label: windowLabel(w.type), percent: null, full: false, note: 'Zresetowany. Nowy odczyt po następnym przebiegu.' };
       const n = Number(w.percent);
       const percent = w.percent === null || w.percent === undefined || !Number.isFinite(n) ? null : Math.max(0, Math.min(100, Math.round(n)));
       return { type: w.type, label: windowLabel(w.type), percent, full: w.status === 'rejected' || percent === 100, note: resetNote(w.resets_at, now) };
     });
-  const holdUntil = hold ? parsePulsDate(hold.until) : null;
+  const until = hold ? parsePulsDate(hold.until) : null;
+  const holdUntil = until && until > now ? until : null;
   return {
     rows,
     readAt: limits && limits.read_at ? `odczyt ${formatShortDate(limits.read_at, now)}` : '',

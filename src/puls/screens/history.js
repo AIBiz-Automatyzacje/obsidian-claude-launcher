@@ -5,7 +5,7 @@
 // pokazujemy tylko, gdy Puls zgłasza te statusy.
 
 const ui = require('../ui');
-const { decisionsFor, renderDecide } = require('../decide');
+const { DECIDE_RUNS, decisionsFor, renderDecide } = require('../decide');
 const { renderRunItem } = require('../run-item');
 
 const PAGE = 30;
@@ -18,10 +18,13 @@ const STATE_FILTERS = [
   { value: 'skipped', label: 'Pominięte', statuses: ['skipped'], capability: 'runs.skipped' },
 ];
 
-async function fetchRuns(ctx, { filter, jobId, limit }) {
+// Filtrowanie musi zrobić Puls: skrzynka co minutę zapełniała całą stronę cichymi wpisami,
+// które karta potem chowała — Historia była pusta i bez „Pokaż starsze”.
+async function fetchRuns(ctx, { filter, jobId, limit, showQuiet }) {
   const def = STATE_FILTERS.find((f) => f.value === filter) || STATE_FILTERS[0];
-  if (!def.statuses) return ctx.api.runs({ jobId, limit });
-  const results = await Promise.all(def.statuses.map((status) => ctx.api.runs({ jobId, limit, status })));
+  const common = { jobId, limit, hideRoutine: !jobId };
+  if (!def.statuses) return ctx.api.runs({ ...common, hideQuiet: !showQuiet && ctx.has('runs.hide-quiet') });
+  const results = await Promise.all(def.statuses.map((status) => ctx.api.runs({ ...common, status })));
   const failed = results.find((r) => !r.ok);
   if (failed) return failed;
   const merged = results.flatMap((r) => r.data).sort((a, b) => b.id - a.id).slice(0, limit);
@@ -60,6 +63,9 @@ async function renderHistory(root, ctx) {
     st.fromRun = ctx.params.runId;
     if (!st.expanded) st.expanded = new Set();
     st.expanded.add(Number(ctx.params.runId));
+    st.filter = 'all';
+    st.jobId = ctx.params.jobId ? Number(ctx.params.jobId) : null;
+    st.scrollToRun = Number(ctx.params.runId);
   }
   st.filter = st.filter || 'all';
   st.limit = st.limit || PAGE;
@@ -67,7 +73,7 @@ async function renderHistory(root, ctx) {
 
   const pane = root.createDiv({ cls: 'puls-pane' });
   const [jobsRes, recentRes, runsRes] = await Promise.all([
-    ctx.api.jobs(), ctx.api.recentRuns(1), fetchRuns(ctx, { filter: st.filter, jobId: st.jobId, limit: st.limit + 1 }),
+    ctx.api.jobs(), ctx.api.recentRuns(DECIDE_RUNS), fetchRuns(ctx, { filter: st.filter, jobId: st.jobId, limit: st.limit + 1, showQuiet: st.showQuiet }),
   ]);
   if (!ctx.isCurrent()) return;
   const jobs = jobsRes.ok ? jobsRes.data.filter((j) => !j.routine) : [];
@@ -87,18 +93,24 @@ async function renderHistory(root, ctx) {
     pane.createDiv({ cls: 'puls-form-error', text: `Nie pobrałem przebiegów: ${runsRes.message}` });
     return;
   }
-  let runs = runsRes.data;
-  // Ciche (krok 5) domyślnie schowane; starszy Puls takich nie ma.
+  // Liczone przed filtrem po stronie karty: Puls bez `runs.hide-quiet` oddaje też ciche.
+  const hasMore = runsRes.data.length > st.limit;
+  let runs = runsRes.data.slice(0, st.limit);
   if (!st.showQuiet) runs = runs.filter((r) => r.status !== 'quiet');
-  const hasMore = runs.length > st.limit;
-  runs = runs.slice(0, st.limit);
-  if (!runs.length) {
+  // Wejście z kalendarza w przebieg starszy niż pierwsza strona: dociągamy go osobno.
+  const wanted = Number(ctx.params.runId) || null;
+  if (wanted && st.filter === 'all' && !runs.some((r) => r.id === wanted)) {
+    const res = await ctx.api.run(wanted);
+    if (!ctx.isCurrent()) return;
+    if (res.ok && (!st.jobId || res.data.job_id === st.jobId)) runs = [res.data, ...runs];
+  }
+  if (!runs.length && !hasMore) {
     pane.createDiv({ cls: 'puls-muted puls-pane-placeholder', text: st.filter === 'all' ? 'Jeszcze nie było żadnego przebiegu.' : 'Brak przebiegów z tym stanem.' });
     return;
   }
   const list = ui.card(pane, 'puls-list');
   for (const run of runs) {
-    renderRunItem(list, run, ctx, {
+    const item = renderRunItem(list, run, ctx, {
       jobName: names.get(run.job_id) || `#${run.job_id}`,
       expanded: st.expanded.has(run.id),
       onToggle: () => {
@@ -106,6 +118,10 @@ async function renderHistory(root, ctx) {
         ctx.rerender();
       },
     });
+    if (run.id === st.scrollToRun) {
+      st.scrollToRun = null;
+      ctx.onMounted(() => item.scrollIntoView({ block: 'center' }));
+    }
   }
   if (hasMore) {
     const more = pane.createDiv({ cls: 'puls-actions' });
