@@ -50,7 +50,18 @@ test('describeCron: zdania po polsku', () => {
   assert.equal(s.describeCron('*/1 * * * *'), 'Co minutę');
   assert.equal(s.describeCron('5 * * * *'), 'Co godzinę, o :05');
   assert.equal(s.describeCron(''), 'Tylko ręcznie albo webhookiem');
-  assert.equal(s.describeCron('0 9 1 * *'), 'Własny harmonogram: 0 9 1 * *');
+});
+
+test('describeCron: częste własne harmonogramy zdaniem, reszta surowym zapisem', () => {
+  assert.equal(s.describeCron('0 9 1 * *'), '1. dnia miesiąca o 9:00');
+  assert.equal(s.describeCron('0 9,17 * * *'), 'Codziennie o 9:00 i 17:00');
+  assert.equal(s.describeCron('5 8,12,16 * * 1-5'), 'W dni robocze o 8:05, 12:05 i 16:05');
+  assert.equal(s.describeCron('0 */2 * * *'), 'Co 2 godziny, o :00');
+  assert.equal(s.describeCron('30 */6 * * *'), 'Co 6 godzin, o :30');
+  // „Co 5 godzin” byłoby nieprawdą (20:00 → 0:00), a dzień miesiąca z dniem tygodnia to „albo”.
+  for (const cron of ['0 */5 * * *', '0 9 1 * 1', '0 9 1 1 *', '0 9 * * 1-3', '*/7 * * * *']) {
+    assert.equal(s.describeCron(cron), `Własny harmonogram: ${cron}`);
+  }
 });
 
 test('domyślna polityka zaległych: częstsze niż co godzinę pomijają', () => {

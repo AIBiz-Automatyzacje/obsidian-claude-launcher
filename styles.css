@@ -60,6 +60,10 @@
 
 /* Typografia */
 .puls-h1 { font-size: 18px; font-weight: 600; }
+.puls-title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.puls-title-row .puls-h1 { min-width: 0; overflow-wrap: anywhere; }
+.puls-title-row .puls-muted { flex: none; }
+.puls-view .is-hidden { display: none; }
 .puls-h3 { font-size: 13px; font-weight: 600; }
 .puls-mono-small { font-family: var(--puls-mono); font-size: 11px; color: var(--puls-tekst2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
@@ -121,6 +125,7 @@
 .puls-routine-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .puls-routine-l1 { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .puls-routine-name { flex-shrink: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.puls-routine-l1 .puls-mono-small { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .puls-routine-l2 { color: var(--puls-tekst2); font-size: 12px; }
 .puls-routine-l3 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 12px; }
 .puls-routine-result.is-danger { color: var(--puls-czerwony); }

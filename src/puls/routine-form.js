@@ -34,6 +34,16 @@ function defaultNotifyMode(type) {
   return type === 'script' ? 'failure' : 'always';
 }
 
+const MODEL_ALIASES = [{ value: 'sonnet', label: 'Sonnet' }, { value: 'opus', label: 'Opus' }, { value: 'haiku', label: 'Haiku' }];
+
+// Lista modeli z zachowaniem wartości spoza niej (pełny identyfikator ustawiony w panelu albo
+// przez API). Bez tego lista pokazywała „Domyślny”, choć rutyna używała innego modelu.
+function modelOptions(current) {
+  const options = [{ value: '', label: 'Domyślny' }, ...MODEL_ALIASES];
+  if (current && !options.some((o) => o.value === current)) options.push({ value: current, label: current });
+  return options;
+}
+
 function jobToForm(job) {
   return {
     name: job.name || '',
@@ -85,13 +95,15 @@ function scheduleError(spec) {
 }
 
 // Zwraca { ok: true, payload } albo { ok: false, errors: { pole: komunikat } }.
-function formToPayload(form) {
+// onSignal: zakładka „Na sygnał” — harmonogramu nie widać, więc jego błąd nie może
+// przygaszać „Zapisz” bez słowa wyjaśnienia; rutyna zapisuje się bez crona.
+function formToPayload(form, { onSignal = false } = {}) {
   const errors = {};
   const name = String(form.name || '').trim();
   if (!name) errors.name = MESSAGES.name;
-  const scheduleMessage = scheduleError(form.schedule);
+  const scheduleMessage = onSignal ? null : scheduleError(form.schedule);
   if (scheduleMessage) errors.schedule = scheduleMessage;
-  const cron = scheduleMessage ? null : buildCron(form.schedule || { kind: 'manual' });
+  const cron = scheduleMessage ? null : onSignal ? '' : buildCron(form.schedule || { kind: 'manual' });
   if (form.type === 'script') {
     if (!String(form.command || '').trim()) errors.command = MESSAGES.command;
   } else if (!String(form.skill || '').trim() && !String(form.instructions || '').trim()) {
@@ -131,4 +143,4 @@ function formToPayload(form) {
   return { ok: true, payload };
 }
 
-module.exports = { MESSAGES, emptyForm, jobToForm, formToPayload, defaultNotifyMode };
+module.exports = { MESSAGES, modelOptions, emptyForm, jobToForm, formToPayload, defaultNotifyMode };

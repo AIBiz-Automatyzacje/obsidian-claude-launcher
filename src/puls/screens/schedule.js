@@ -83,8 +83,10 @@ async function renderDayPanel(layer, ctx, key) {
   if (!ctx.isCurrent()) return;
   if (!res.ok) { summary.setText(`Nie pobrałem dnia: ${res.message}`); return; }
   const { runs, planned } = res.data;
+  // Pominięte i czekające widać na liście, ale nie są przebiegami (tak samo liczy je kalendarz).
+  const done = runs.filter((r) => r.status !== 'skipped' && r.status !== 'queued').length;
   const failed = runs.filter((r) => r.status === 'failed' || r.status === 'timeout').length;
-  const parts = [`${runs.length} ${plural(runs.length, 'przebieg', 'przebiegi', 'przebiegów')}`];
+  const parts = [`${done} ${plural(done, 'przebieg', 'przebiegi', 'przebiegów')}`];
   if (failed) parts.push(`${failed} ${plural(failed, 'nieudany', 'nieudane', 'nieudanych')}`);
   if (planned.length) parts.push(`${planned.length} w planie`);
   summary.setText(parts.join(' · '));
@@ -99,14 +101,14 @@ async function renderDayPanel(layer, ctx, key) {
   }
   const list = panel.createDiv({ cls: 'puls-day-list' });
   for (const { at, run, plan } of rows) {
-    const row = list.createDiv({ cls: `puls-day-row${run ? ' is-clickable' : ''}` });
+    const row = list.createDiv({ cls: `puls-day-row${run ? ' is-clickable' : ''}`, attr: run ? { role: 'button' } : {} });
     row.createDiv({ cls: 'puls-day-time', text: timeOf(at) });
     const text = row.createDiv({ cls: 'puls-run-text' });
     text.createDiv({ cls: 'puls-run-title', text: run ? runTitle(run) : 'Zaplanowany' });
     text.createDiv({ cls: 'puls-run-meta', text: run ? (run.job_name || `#${run.job_id}`) : plan.name });
     if (run) {
       ui.status(row, run.status);
-      row.addEventListener('click', () => ctx.navigate('history', { runId: run.id }));
+      ui.activate(row, () => ctx.navigate('history', { runId: run.id, jobId: run.job_id }));
     } else {
       row.createDiv({ cls: 'puls-badge is-plan', text: 'plan' });
     }

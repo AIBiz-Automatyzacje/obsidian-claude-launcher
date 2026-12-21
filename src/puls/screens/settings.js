@@ -54,7 +54,9 @@ function renderUpdates(root, ctx, { update, channel, running }) {
   row.createSpan({ cls: 'puls-muted', text: `Zainstalowana ${shortRev(update.local_revision)}` });
   if (update.remote_revision && update.can_update) row.createSpan({ cls: 'puls-muted', text: `Dostępna ${shortRev(update.remote_revision)}` });
   const banner = box.createDiv({ cls: `puls-banner${update.can_update ? ' is-accent' : ''}` });
-  ui.icon(banner, update.can_update ? 'clock' : 'ok', 16);
+  // Ptaszek tylko, gdy naprawdę wszystko gra — nieudane sprawdzenie to nie „najnowsza wersja”.
+  const hasDoubt = !update.can_update && update.status !== 'current';
+  ui.icon(banner, update.can_update ? 'clock' : hasDoubt ? 'attention' : 'ok', 16, hasDoubt ? 'is-attention' : '');
   const text = banner.createDiv({ cls: 'puls-grow' });
   text.createDiv({ text: update.message });
   for (const note of view.notes) text.createDiv({ cls: 'puls-muted', text: note });
@@ -73,6 +75,8 @@ function renderPower(root, ctx, power) {
     on: awake, label: 'Nie usypiaj komputera',
     onChange: (on) => saved(ctx.api.setPower(on ? 'on_ac' : 'off'), ctx, 'zasilanie'),
   });
+  // Puls mówi, że blokada nie działa (np. brak uprawnień) — inaczej przełącznik by kłamał.
+  if (power.error) box.createDiv({ cls: 'puls-form-error', text: `Blokada uśpienia nie działa: ${power.error}` });
   if (!awake) return;
   ui.toggle(settingRow(box, 'Także na baterii', 'Szybciej rozładuje laptopa'), {
     on: power.mode === 'always', label: 'Także na baterii',
@@ -97,15 +101,16 @@ function secretRow(box, ctx, { label, masked, key, placeholder }) {
   const editing = ctx.state.editing === key;
   if (!editing) {
     row.createDiv({ cls: 'puls-input is-mono puls-grow puls-readonly', text: masked || 'nie ustawiono' });
-    ui.button(row, { label: 'Zmień', onClick: () => { ctx.state.editing = key; ctx.rerender(); } });
+    ui.button(row, { label: 'Zmień', onClick: () => { ctx.state.editing = key; ctx.state.draft = ''; ctx.rerender(); } });
     return;
   }
-  let value = '';
-  const input = ui.textInput(row.createDiv({ cls: 'puls-grow' }), { value: '', placeholder, mono: true, onInput: (v) => { value = v; } });
-  input.focus();
+  const input = ui.textInput(row.createDiv({ cls: 'puls-grow' }), { value: ctx.state.draft || '', placeholder, mono: true, onInput: (v) => { ctx.state.draft = v; } });
+  ctx.onMounted(() => input.focus());
   ui.button(row, { label: 'Zapisz', variant: 'primary', onClick: () => {
+    const value = String(ctx.state.draft || '').trim();
     ctx.state.editing = null;
-    saved(ctx.api.setNotifications({ [key]: value.trim() }), ctx, label);
+    ctx.state.draft = '';
+    saved(ctx.api.setNotifications({ [key]: value }), ctx, label);
   } });
   ui.button(row, { label: 'Anuluj', variant: 'quiet', onClick: () => { ctx.state.editing = null; ctx.rerender(); } });
 }

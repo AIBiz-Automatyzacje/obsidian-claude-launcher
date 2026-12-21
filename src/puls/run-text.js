@@ -13,12 +13,22 @@ const TITLE_BY_STATUS = {
   timeout: 'Przekroczony czas',
 };
 
+// Komunikaty Pulsa po angielsku (kontrakt API i logów) → tekst dla człowieka.
+function errorText(message) {
+  if (!message) return '';
+  const idle = /^Idle timeout — no output for ([\d.]+)s$/.exec(message);
+  if (idle) return `Przerwany po ${formatDuration(Number(idle[1]) * 1000).replace(/ min 0 s$/, ' min')} bez odpowiedzi`;
+  return { 'Timeout exceeded': 'Przekroczony czas', 'Killed by user': 'Zatrzymany ręcznie', 'Job not found': 'Rutyna już nie istnieje' }[message] || message;
+}
+
 function runTitle(run) {
   if (run.result_note) return run.result_note;
   // Kolejka z powodem (krok 5: „Czeka na limit konta do 15:00”) mówi więcej niż „Czeka w kolejce”.
   if (run.status === 'queued' && run.error_msg) return run.error_msg;
+  // „Przerwany — restart serwera” i „Anulowany przed startem” to nie „Zatrzymany ręcznie”.
+  if ((run.status === 'killed' || run.status === 'timeout') && run.error_msg) return errorText(run.error_msg);
   if (TITLE_BY_STATUS[run.status]) return TITLE_BY_STATUS[run.status];
-  if (run.error_msg) return run.error_msg;
+  if (run.error_msg) return errorText(run.error_msg);
   return describeStatus(run.status).label;
 }
 
@@ -54,8 +64,9 @@ function runMeta(run, jobName) {
 
 function noteFor(run) {
   if (run.status === 'running' || run.status === 'queued') return 'Pojawi się, gdy przebieg się skończy.';
+  if (run.status === 'killed' && run.error_msg && run.error_msg !== 'Killed by user') return run.error_msg;
   if (run.status === 'killed') return 'Przebieg zatrzymany przyciskiem „Przerwij”.';
-  return run.result_note || run.error_msg || 'Brak notatki — zajrzyj do pełnego wyniku.';
+  return run.result_note || errorText(run.error_msg) || 'Brak notatki — zajrzyj do pełnego wyniku.';
 }
 
-module.exports = { runTitle, runMeta, runDuration, noteFor };
+module.exports = { errorText, runTitle, runMeta, runDuration, noteFor };

@@ -49,6 +49,13 @@ test('limitRows: kolejność okien, procent nieznany, pełne okno, wstrzymanie',
   assert.match(hold, /^Rutyny czekają na reset limitu do dziś, \d+:00$/);
 });
 
+test('limitRows: okno po resecie nie straszy starym procentem', () => {
+  const { rows, hold } = limitRows({ read_at: null, windows: [{ type: 'five_hour', status: 'rejected', percent: 100, resets_at: '2026-12-20T14:00:00.000Z' }] },
+    { until: '2026-12-20T14:00:00.000Z' }, new Date('2026-12-20T14:00:01.000Z'));
+  assert.deepEqual([rows[0].percent, rows[0].full, hold], [null, false, '']);
+  assert.match(rows[0].note, /Zresetowany/);
+});
+
 test('limitRows: brak odczytu (Puls sprzed kroku 5) = pusto', () => {
   assert.deepEqual(limitRows(null, null), { rows: [], readAt: '', hold: '' });
   assert.deepEqual(limitRows(undefined, undefined).rows, []);

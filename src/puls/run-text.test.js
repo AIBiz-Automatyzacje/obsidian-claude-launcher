@@ -7,7 +7,10 @@ const { runTitle, runMeta, runDuration, noteFor } = require('./run-text');
 test('runTitle: notatka, potem stan, potem błąd', () => {
   assert.equal(runTitle({ status: 'success', result_note: '3 maile do odpowiedzi' }), '3 maile do odpowiedzi');
   assert.equal(runTitle({ status: 'killed' }), 'Zatrzymany ręcznie');
-  assert.equal(runTitle({ status: 'failed', error_msg: 'Job not found' }), 'Job not found');
+  assert.equal(runTitle({ status: 'failed', error_msg: 'Job not found' }), 'Rutyna już nie istnieje');
+  assert.equal(runTitle({ status: 'timeout', error_msg: 'Idle timeout — no output for 300s' }), 'Przerwany po 5 min bez odpowiedzi');
+  assert.equal(runTitle({ status: 'killed', error_msg: 'Killed by user' }), 'Zatrzymany ręcznie');
+  assert.equal(runTitle({ status: 'killed', error_msg: 'Anulowany przed startem' }), 'Anulowany przed startem');
   assert.equal(runTitle({ status: 'success' }), 'Udany');
 });
 
@@ -22,6 +25,7 @@ test('runMeta i runDuration: rutyna, data, czas trwania tylko po końcu', () => 
 test('noteFor: trwający, przerwany, nieudany bez notatki', () => {
   assert.equal(noteFor({ status: 'running' }), 'Pojawi się, gdy przebieg się skończy.');
   assert.equal(noteFor({ status: 'killed' }), 'Przebieg zatrzymany przyciskiem „Przerwij”.');
+  assert.equal(noteFor({ status: 'killed', error_msg: 'Przerwany — restart serwera' }), 'Przerwany — restart serwera');
   assert.equal(noteFor({ status: 'failed', error_msg: 'Timeout' }), 'Timeout');
 });
 

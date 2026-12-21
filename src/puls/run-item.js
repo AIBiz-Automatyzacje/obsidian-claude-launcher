@@ -61,7 +61,16 @@ function renderActions(box, run, ctx) {
     } });
     return;
   }
-  if (run.status === 'queued') return;
+  if (run.status === 'queued') {
+    // Np. przebieg czekający kilka godzin na reset limitu konta.
+    if (!ctx.has('runs.cancel-queued')) return;
+    ui.button(row, { label: 'Anuluj', variant: 'danger', onClick: async () => {
+      const res = await ctx.api.killRun(run.id);
+      if (!res.ok) new Notice(`Nie anulowałem przebiegu: ${res.message}`);
+      ctx.rerender();
+    } });
+    return;
+  }
   ui.button(row, { label: 'Uruchom ponownie', iconName: 'resumed', onClick: async () => {
     const res = await ctx.api.triggerJob(run.job_id);
     new Notice(res.ok ? 'Uruchomiono rutynę ponownie.' : `Nie uruchomiłem: ${res.message}`);
@@ -72,14 +81,13 @@ function renderActions(box, run, ctx) {
 // opts: { jobName, expanded, onToggle }
 function renderRunItem(list, run, ctx, { jobName, expanded, onToggle }) {
   const item = list.createDiv({ cls: `puls-run-item${expanded ? ' is-expanded' : ''}` });
-  const row = item.createDiv({ cls: 'puls-run-row is-clickable', attr: { tabindex: '0', 'aria-expanded': String(expanded) } });
+  const row = item.createDiv({ cls: 'puls-run-row is-clickable', attr: { role: 'button', 'aria-expanded': String(expanded) } });
   const text = row.createDiv({ cls: 'puls-run-text' });
   text.createDiv({ cls: 'puls-run-title', text: runTitle(run) });
   text.createDiv({ cls: 'puls-run-meta', text: runMeta(run, jobName) });
   ui.status(row, run.status);
   ui.icon(row, expanded ? 'arrowDown' : 'arrowRight', 15, 'puls-faint puls-run-chevron');
-  row.addEventListener('click', onToggle);
-  row.addEventListener('keydown', (e) => { if (e.key === 'Enter') onToggle(); });
+  ui.activate(row, onToggle);
   if (!expanded) return item;
   const details = item.createDiv({ cls: 'puls-run-details' });
   renderFacts(details, run);

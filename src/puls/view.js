@@ -6,7 +6,10 @@
 
 const { ItemView, Menu, Modal, Setting } = require('obsidian');
 const ui = require('./ui');
-const { checkServer, POLL_MS } = require('./connection');
+const { checkServer } = require('./connection');
+const { POLL_ACTIVE_MS, statusSignature, shouldPoll } = require('./live');
+const { createResponseCache } = require('./cached-client');
+const { swapBody, isEditing } = require('./swap');
 const { addServer, removeServer, LOCAL_ID } = require('./servers');
 const { createPulsApi } = require('./api');
 const { layoutFor } = require('./layout');
@@ -17,6 +20,8 @@ const { renderHistory } = require('./screens/history');
 const { renderSettings } = require('./screens/settings');
 
 const VIEW_TYPE = 'puls-view';
+// Poniżej tego czasu wskaźnik ładowania tylko by mrugnął.
+const LOADING_DELAY_MS = 200;
 
 const SCREENS = [
   { id: 'routines', label: 'Rutyny', icon: 'routines', render: renderRoutines },
@@ -74,6 +79,9 @@ class PulsView extends ItemView {
     this.layout = 'normal';
     this.checking = null;
     this.renderSeq = 0;
+    this.responses = createResponseCache();
+    this.signature = null;
+    this.lastCheckAt = 0;
   }
 
   getViewType() { return VIEW_TYPE; }
@@ -89,6 +97,9 @@ class PulsView extends ItemView {
     // Kompakt ↔ zwykły załatwia CSS; przerysowanie tylko przy przejściu przez próg
     // szerokiego, bo wtedy zmienia się struktura (dwie kolumny).
     const observer = new ResizeObserver(() => {
+      // Schowana karta ma szerokość 0 — to nie zmiana układu. Po pokazaniu od razu świeży stan.
+      if (!host.clientWidth) return;
+      if (!this.lastCheckAt || shouldPoll({ status: this.state.status, sinceLastMs: Date.now() - this.lastCheckAt, isVisible: true })) this.refresh();
       const next = layoutFor(host.clientWidth);
       if ((next === 'wide') !== (this.layout === 'wide')) {
         this.layout = next;
@@ -100,7 +111,10 @@ class PulsView extends ItemView {
     observer.observe(host);
     this.register(() => observer.disconnect());
     this.render();
-    this.registerInterval(window.setInterval(() => this.refresh(), POLL_MS));
+    this.registerInterval(window.setInterval(() => {
+      const isVisible = host.clientWidth > 0 && !host.ownerDocument.hidden;
+      if (shouldPoll({ status: this.state.status, sinceLastMs: Date.now() - this.lastCheckAt, isVisible })) this.refresh();
+    }, POLL_ACTIVE_MS));
     await this.refresh();
   }
 
@@ -112,6 +126,7 @@ class PulsView extends ItemView {
   async refresh() {
     // Jedno sprawdzenie naraz: wolny serwer nie może nawarstwić zapytań z interwału.
     if (this.checking) return this.checking;
+    this.lastCheckAt = Date.now();
     const server = this.activeServer();
     this.checking = checkServer({ server, client: this.puls.clientFor(server), capabilityCache: this.puls.capabilities })
       .then((state) => {
@@ -119,10 +134,20 @@ class PulsView extends ItemView {
         if (state.serverId !== this.activeServer().id) return;
         const changed = state.phase !== this.state.phase;
         this.state = state;
-        // Sprawdzenie co 10 s nie może przerysować ekranu: zgubiłoby edycję formularza
-        // i fokus. Przy tej samej fazie odświeżamy tylko kropkę stanu.
-        if (changed) this.render();
-        else this.renderStatus();
+        const signature = statusSignature(state.status);
+        if (changed) {
+          this.signature = signature;
+          this.responses.clear();
+          this.render();
+          return;
+        }
+        this.renderStatus();
+        // Przebieg ruszył albo się skończył → świeże dane na ekranie. W trakcie pisania
+        // czekamy: odcisk zostaje stary, więc odświeży następne sprawdzenie.
+        if (signature === this.signature || isEditing(this.bodyEl)) return;
+        this.signature = signature;
+        this.responses.clear();
+        this.render();
       })
       .finally(() => { this.checking = null; });
     return this.checking;
@@ -133,13 +158,18 @@ class PulsView extends ItemView {
     this.state = { phase: 'checking' };
     this.screenState = {};
     this.params = {};
+    this.signature = null;
+    this.responses.clear();
     this.render();
+    // Trwające sprawdzenie dotyczy poprzedniego serwera — jego wynik i tak odpada.
+    this.checking = null;
     await this.refresh();
   }
 
   navigate(screen, params = {}) {
     this.screen = screen;
     this.params = params;
+    this.responses.clear();
     this.render();
   }
 
@@ -169,6 +199,23 @@ class PulsView extends ItemView {
       }));
     }
     menu.showAtMouseEvent(evt);
+  }
+
+  // Pasek ikon i nagłówek przerysowujemy tylko, gdy zmienił się ekran albo serwer.
+  renderChrome(server) {
+    const key = JSON.stringify([this.screen, server.id, server.name]);
+    this.root.toggleClass('is-wide', this.layout === 'wide');
+    if (key === this.chromeKey) {
+      this.renderStatus();
+      return;
+    }
+    this.chromeKey = key;
+    this.root.empty();
+    this.renderRail();
+    const main = this.root.createDiv({ cls: 'puls-main' });
+    this.renderHeader(main);
+    this.bodyEl = main.createDiv({ cls: 'puls-body' });
+    this.bodyKey = null;
   }
 
   renderRail() {
@@ -209,36 +256,56 @@ class PulsView extends ItemView {
   render() {
     if (!this.root) return;
     const seq = ++this.renderSeq;
-    this.root.empty();
-    this.root.toggleClass('is-wide', this.layout === 'wide');
-    this.renderRail();
-    const main = this.root.createDiv({ cls: 'puls-main' });
-    this.renderHeader(main);
-    const body = main.createDiv({ cls: 'puls-body' });
     const server = this.activeServer();
+    this.renderChrome(server);
+    const body = this.root.ownerDocument.createElement('div');
+    body.className = 'puls-body';
 
     if (this.state.phase === 'checking') {
       body.createDiv({ cls: 'puls-muted', text: 'Łączę się z Pulsem…' });
+      this.showBody(body, null);
       return;
     }
     if (this.state.phase !== 'online') {
       this.renderProblem(body, server);
+      this.showBody(body, null);
       return;
     }
     const screen = SCREENS.find((s) => s.id === this.screen) || SCREENS[0];
-    const ctx = this.screenContext(server, screen, seq);
+    const key = JSON.stringify([server.id, screen.id, this.params]);
+    const mounted = [];
+    const ctx = this.screenContext(server, screen, seq, mounted);
+    // Nowy ekran na wolnym łączu: zamiast zamarłej starej treści napis. Ten sam ekran
+    // zostaje na widoku, dopóki nie ma nowych danych.
+    const loading = window.setTimeout(() => {
+      if (seq !== this.renderSeq || key === this.bodyKey) return;
+      this.bodyEl.empty();
+      this.bodyEl.createDiv({ cls: 'puls-muted puls-pane-placeholder', text: 'Wczytuję…' });
+      this.bodyKey = null;
+    }, LOADING_DELAY_MS);
     screen.render(body, ctx).catch((err) => {
       // Ekran zwraca błędy API jako tekst; tu trafia tylko błąd programisty.
       console.error('[puls] ekran', screen.id, err);
-      if (seq === this.renderSeq) body.createDiv({ cls: 'puls-form-error', text: `Ekran się nie wyświetlił: ${err.message}` });
+      body.createDiv({ cls: 'puls-form-error', text: `Ekran się nie wyświetlił: ${err.message}` });
+    }).then(() => {
+      window.clearTimeout(loading);
+      if (seq !== this.renderSeq) return;
+      this.showBody(body, key);
+      for (const fn of mounted) fn();
     });
   }
 
-  screenContext(server, screen, seq) {
+  showBody(body, key) {
+    swapBody(this.bodyEl, body, { keepPosition: key !== null && key === this.bodyKey });
+    this.bodyEl = body;
+    this.bodyKey = key;
+  }
+
+  screenContext(server, screen, seq, mounted) {
     const capabilities = this.state.capabilities;
     if (!this.screenState[screen.id]) this.screenState[screen.id] = {};
     return {
-      api: createPulsApi(this.puls.clientFor(server)),
+      api: createPulsApi(this.responses.wrap(this.puls.clientFor(server))),
       has: (name) => Boolean(capabilities && capabilities.list.includes(name)),
       state: this.screenState[screen.id],
       params: this.params,
@@ -250,6 +317,8 @@ class PulsView extends ItemView {
       isCurrent: () => seq === this.renderSeq,
       navigate: (id, params) => this.navigate(id, params),
       rerender: () => this.render(),
+      // Fokus i przewijanie działają dopiero na elementach wpiętych w kartę.
+      onMounted: (fn) => mounted.push(fn),
     };
   }
 

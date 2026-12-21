@@ -8,10 +8,11 @@
 const { Modal, Notice } = require('obsidian');
 const ui = require('../ui');
 const { describeCron, buildCron, DAY_SHORT, WEEK_ORDER, INTERVAL_MINUTES, defaultRunOnWake } = require('../schedule');
-const { emptyForm, jobToForm, formToPayload, defaultNotifyMode } = require('../routine-form');
+const { emptyForm, jobToForm, formToPayload, defaultNotifyMode, modelOptions } = require('../routine-form');
 const { describeStatus } = require('../run-status');
-const { decisionsFor, renderDecide } = require('../decide');
-const { formatShortDate, formatDuration, parsePulsDate } = require('../format');
+const { DECIDE_RUNS, latestByJob, decisionsFor, renderDecide } = require('../decide');
+const { formatShortDate, parsePulsDate } = require('../format');
+const { runTitle, runMeta } = require('../run-text');
 
 const TRIGGER_LABEL = {
   scheduled: 'Z harmonogramu',
@@ -53,7 +54,7 @@ class ConfirmModal extends Modal {
 // === Lista ===
 
 async function renderList(root, ctx, { selectedId = null, isWide = false } = {}) {
-  const [jobsRes, recentRes] = await Promise.all([ctx.api.jobs(), ctx.api.recentRuns(1)]);
+  const [jobsRes, recentRes] = await Promise.all([ctx.api.jobs(), ctx.api.recentRuns(DECIDE_RUNS)]);
   if (!ctx.isCurrent()) return;
   if (!jobsRes.ok) {
     root.createDiv({ cls: 'puls-muted', text: `Nie pobrałem rutyn: ${jobsRes.message}` });
@@ -61,14 +62,15 @@ async function renderList(root, ctx, { selectedId = null, isWide = false } = {})
   }
   // Rutyny techniczne (np. synchronizacja skrzynki co minutę) panel też chowa.
   const jobs = jobsRes.data.filter((j) => !j.routine);
-  const lastRun = new Map((recentRes.ok ? recentRes.data : []).map((r) => [r.job_id, r]));
+  const recent = recentRes.ok ? recentRes.data : [];
+  const lastRun = latestByJob(recent);
 
   if (jobs.length === 0) {
     renderEmpty(root, ctx);
     return;
   }
 
-  renderDecide(root, decisionsFor(jobs, recentRes.ok ? recentRes.data : []), {
+  renderDecide(root, decisionsFor(jobs, recent), {
     onOpen: (job) => ctx.navigate('routines', { jobId: job.id }),
   });
 
@@ -87,10 +89,7 @@ async function renderList(root, ctx, { selectedId = null, isWide = false } = {})
   const visible = jobs.filter((j) => filter === 'all' || (filter === 'on' ? j.enabled : !j.enabled));
   for (const job of visible) {
     const row = list.createDiv({ cls: `puls-routine-row${job.enabled ? '' : ' is-disabled'}${String(job.id) === String(selectedId) ? ' is-selected' : ''}` });
-    row.setAttr('tabindex', '0');
-    const open = () => ctx.navigate('routines', { jobId: job.id });
-    row.addEventListener('click', open);
-    row.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
+    ui.activate(row, () => ctx.navigate('routines', { jobId: job.id }));
 
     const text = row.createDiv({ cls: 'puls-routine-text' });
     const l1 = text.createDiv({ cls: 'puls-routine-l1' });
@@ -133,6 +132,12 @@ function renderEmpty(root, ctx) {
 
 // === Szczegóły / edycja ===
 
+// Czy formularz różni się od zapisanej rutyny. Porównujemy z odciskiem z chwili otwarcia,
+// nie z odpowiedzi API: pola pomijane przez starszego Pulsa nie mogą udawać zmiany.
+function isDirty(ctx, form) {
+  return JSON.stringify([form, ctx.state.tab]) !== ctx.state.savedForm;
+}
+
 // Walidacja na żywo bez przerysowania: przyciski przygaszone, dopóki formularz jest
 // niepoprawny (makiety 11a–11e), a błąd pola pojawia się dopiero po wyjściu z niego
 // albo po próbie zapisu — kursant nie dostaje czerwieni przy pierwszej literze.
@@ -140,8 +145,10 @@ function createValidation(ctx, form) {
   if (!ctx.state.touched) ctx.state.touched = new Set();
   const slots = {};
   const gated = [];
+  let unsaved = null;
   const refresh = () => {
-    const out = formToPayload(form);
+    const out = formToPayload(form, { onSignal: ctx.state.tab === 'signal' });
+    if (unsaved) unsaved.toggleClass('is-hidden', !isDirty(ctx, form));
     const errors = out.ok ? {} : out.errors;
     for (const [name, body] of Object.entries(slots)) {
       const isVisible = ctx.state.submitted || ctx.state.touched.has(name);
@@ -153,6 +160,7 @@ function createValidation(ctx, form) {
   return {
     slot: (name, body) => { slots[name] = body; },
     gate: (btn) => { gated.push(btn); },
+    unsavedHint: (el) => { unsaved = el; },
     blur: (name) => () => { ctx.state.touched.add(name); refresh(); },
     refresh,
   };
@@ -174,7 +182,10 @@ function renderDetailHead(root, ctx, { form, job, isNew, isWide, validation }) {
     title: isNew ? 'Zapisz rutynę, żeby ją przetestować' : undefined,
     onClick: async () => {
       const res = await ctx.api.triggerJob(job.id);
-      new Notice(res.ok ? 'Test ruszył. Wynik zobaczysz w przebiegach poniżej.' : `Nie uruchomiłem testu: ${res.message}`);
+      const started = isDirty(ctx, form)
+        ? 'Test ruszył na zapisanej wersji. Twoje zmiany nie są jeszcze zapisane.'
+        : 'Test ruszył. Wynik zobaczysz w przebiegach poniżej.';
+      new Notice(res.ok ? started : `Nie uruchomiłem testu: ${res.message}`);
       ctx.rerender();
     },
   });
@@ -185,10 +196,7 @@ function renderDetailHead(root, ctx, { form, job, isNew, isWide, validation }) {
       ctx.state.submitted = true;
       const out = validation.refresh();
       if (!out.ok) return;
-      const payload = { ...out.payload };
-      // Zakładka „Na sygnał” = bez harmonogramu; adres webhooka zostaje, jak był.
-      if (ctx.state.tab === 'signal') payload.cron_expr = '';
-      const res = isNew ? await ctx.api.createJob(payload) : await ctx.api.updateJob(job.id, payload);
+      const res = isNew ? await ctx.api.createJob(out.payload) : await ctx.api.updateJob(job.id, out.payload);
       if (!res.ok) { new Notice(`Nie zapisałem: ${res.message}`); return; }
       if (ctx.state.tab === 'signal' && !res.data.webhook_token) await ctx.api.createWebhook(res.data.id);
       resetForm(ctx);
@@ -223,7 +231,7 @@ function renderWhat(root, ctx, { form, skillsRes, validation }) {
   ui.select(skillBody, { options, value: form.skill, mono: true, onChange: (v) => { form.skill = v; validation.refresh(); } });
   if (ctx.has('jobs.model')) {
     const modelBody = ui.field(cols, { label: 'Model' });
-    ui.select(modelBody, { options: [{ value: '', label: 'Domyślny' }, { value: 'sonnet', label: 'Sonnet' }, { value: 'opus', label: 'Opus' }, { value: 'haiku', label: 'Haiku' }], value: form.model || '', onChange: (v) => { form.model = v; } });
+    ui.select(modelBody, { options: modelOptions(form.model), value: form.model || '', onChange: (v) => { form.model = v; validation.refresh(); } });
   }
 
   const instr = ui.field(root, {
@@ -312,14 +320,21 @@ async function renderDetail(root, ctx, jobId, { isWide = false } = {}) {
     ctx.state.formKey = key;
     ctx.state.form = isNew ? emptyForm() : jobToForm(job);
     ctx.state.tab = !isNew && !job.cron_expr && job.webhook_token ? 'signal' : 'schedule';
+    ctx.state.savedForm = JSON.stringify([ctx.state.form, ctx.state.tab]);
   }
   const form = ctx.state.form;
-  const [skillsRes, envRes] = await Promise.all([ctx.api.skills(), ctx.api.env()]);
+  // Wszystkie dane PRZED rysowaniem: formularz powstaje w jednym kroku, więc litery wpisane
+  // w trakcie odświeżania nie giną między starą a nową wersją ekranu.
+  const [skillsRes, envRes, runsRes] = await Promise.all([
+    ctx.api.skills(), ctx.api.env(), isNew ? null : ctx.api.runs({ jobId: job.id, limit: 5 }),
+  ]);
   if (!ctx.isCurrent()) return;
   const validation = createValidation(ctx, form);
 
   renderDetailHead(root, ctx, { form, job, isNew, isWide, validation });
-  root.createDiv({ cls: 'puls-h1', text: isNew ? 'Nowa rutyna' : job.name });
+  const title = root.createDiv({ cls: 'puls-title-row' });
+  title.createDiv({ cls: 'puls-h1', text: isNew ? 'Nowa rutyna' : job.name });
+  if (!isNew) validation.unsavedHint(title.createDiv({ cls: 'puls-muted', text: 'Niezapisane zmiany' }));
 
   const nameBody = ui.field(root, { label: 'Nazwa' });
   ui.textInput(nameBody, { value: form.name, placeholder: 'np. Przegląd skrzynki', onInput: (v) => { form.name = v; validation.refresh(); }, onBlur: validation.blur('name') });
@@ -338,7 +353,7 @@ async function renderDetail(root, ctx, jobId, { isWide = false } = {}) {
   validation.refresh();
 
   if (isNew) return;
-  await renderRecentRuns(root, ctx, job);
+  renderRecentRuns(root, ctx, job, runsRes);
   renderDeleteZone(root, ctx, job);
 }
 
@@ -357,6 +372,8 @@ function renderWhen(root, ctx, { form, job, validation, env }) {
 
   if (ctx.state.tab === 'signal') {
     box.createDiv({ cls: 'puls-muted', text: 'Rutyna rusza, gdy inna aplikacja otworzy ten adres.' });
+    // Samo zajrzenie po adres i „Zapisz” kasowałoby harmonogram bez uprzedzenia.
+    if (job && job.cron_expr) box.createDiv({ cls: 'puls-muted', text: `Zapis z tej zakładki wyłączy harmonogram (${describeCron(job.cron_expr)}). Żeby działał dalej, wróć do zakładki „Harmonogram”.` });
     if (!job || !job.webhook_token) {
       box.createDiv({ cls: 'puls-muted', text: 'Adres powstanie po zapisaniu rutyny.' });
       return;
@@ -446,14 +463,13 @@ function renderWhen(root, ctx, { form, job, validation, env }) {
   }
 }
 
-async function renderRecentRuns(root, ctx, job) {
+function renderRecentRuns(root, ctx, job, res) {
   const head = root.createDiv({ cls: 'puls-bar puls-section-head' });
   head.createDiv({ cls: 'puls-h3', text: 'Ostatnie przebiegi' });
   head.createDiv({ cls: 'puls-spacer' });
   const all = head.createEl('a', { cls: 'puls-link', text: 'Cała historia' });
   all.addEventListener('click', () => ctx.navigate('history', { jobId: job.id }));
 
-  const res = await ctx.api.runs({ jobId: job.id, limit: 5 });
   const runs = res.ok ? res.data : [];
   if (!runs.length) {
     root.createDiv({ cls: 'puls-muted', text: res.ok ? 'Ta rutyna jeszcze nie działała. Sprawdź ją przyciskiem „Uruchom test”.' : `Nie pobrałem przebiegów: ${res.message}` });
@@ -461,14 +477,11 @@ async function renderRecentRuns(root, ctx, job) {
   }
   const list = ui.card(root, 'puls-list');
   for (const run of runs) {
-    const row = list.createDiv({ cls: 'puls-run-row' });
+    const row = list.createDiv({ cls: 'puls-run-row is-clickable', attr: { role: 'button' } });
+    ui.activate(row, () => ctx.navigate('history', { jobId: job.id, runId: run.id }));
     const text = row.createDiv({ cls: 'puls-run-text' });
-    text.createDiv({ cls: 'puls-run-title', text: run.result_note || TRIGGER_LABEL[run.trigger_type] || 'Przebieg' });
-    const started = parsePulsDate(run.started_at);
-    const finished = parsePulsDate(run.finished_at);
-    const meta = [formatShortDate(run.started_at)];
-    if (started && finished) meta.push(formatDuration(finished - started));
-    text.createDiv({ cls: 'puls-run-meta', text: meta.join(' · ') });
+    text.createDiv({ cls: 'puls-run-title', text: run.status === 'success' && !run.result_note ? TRIGGER_LABEL[run.trigger_type] || 'Przebieg' : runTitle(run) });
+    text.createDiv({ cls: 'puls-run-meta', text: runMeta(run) });
     ui.status(row, run.status);
   }
 }

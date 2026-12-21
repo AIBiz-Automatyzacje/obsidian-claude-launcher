@@ -10,7 +10,7 @@ test('updateView: stary Puls bez auto — „Aktualizuj teraz” i ostrzeżenie 
   const view = updateView(BASE, 2);
   assert.match(view.desc, /po kliknięciu/);
   assert.deepEqual(view.button, { label: 'Aktualizuj teraz', shortLabel: 'Aktualizuj' });
-  assert.deepEqual(view.notes, ['Restart teraz przerwie 2 trwające przebiegi. Po starcie ruszą jeszcze raz.']);
+  assert.deepEqual(view.notes, ['Restart teraz przerwie 2 trwające przebiegi. Rutyny z opcją „Uruchom po starcie” dokończę po restarcie.']);
 });
 
 test('updateView: czekanie na przerwę → notatka i „Zrestartuj teraz”', () => {
@@ -30,4 +30,12 @@ test('updateView: restart w toku bez przycisku; rezygnacja i błąd jako notatki
 test('updateView: brak aktualizacji albo brak odpowiedzi → bez przycisku', () => {
   assert.equal(updateView({ ...BASE, can_update: false }, 0).button, null);
   assert.deepEqual(updateView(null, 0).notes, []);
+});
+
+test('updateView: Puls zna kierunek zmiany — notatka tylko, gdy wersja nie jest na pewno nowsza', () => {
+  const auto = { enabled: true, phase: 'idle', last_error: '' };
+  assert.deepEqual(updateView({ ...BASE, auto, relation: 'ahead' }, 0).notes, []);
+  assert.match(updateView({ ...BASE, auto, relation: 'unknown' }, 0).notes[0], /sam jej nie zainstaluję/);
+  // Starszy Puls bez pola `relation` instaluje jak dawniej, więc bez notatki.
+  assert.deepEqual(updateView({ ...BASE, auto }, 0).notes, []);
 });

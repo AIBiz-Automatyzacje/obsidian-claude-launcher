@@ -24,9 +24,13 @@ function updateView(update, running) {
   const phaseNote = auto && PHASE_NOTE[auto.phase];
   if (update.can_update && phaseNote) notes.push(phaseNote(auto));
   if (auto && auto.last_error) notes.push(`Ostatnia próba: ${auto.last_error}`);
+  // `relation` podaje Puls po audycie 21.12: sam instaluje tylko wersję na pewno nowszą.
+  if (auto && update.can_update && 'relation' in update && update.relation !== 'ahead') {
+    notes.push('Nie wiem na pewno, czy ta wersja jest nowsza od Twojej, więc sam jej nie zainstaluję.');
+  }
   const restarting = auto && auto.phase === 'restarting';
   if (update.can_update && running && !restarting) {
-    notes.push(`Restart teraz przerwie ${running} ${plural(running, 'trwający przebieg', 'trwające przebiegi', 'trwających przebiegów')}. Po starcie ruszą jeszcze raz.`);
+    notes.push(`Restart teraz przerwie ${running} ${plural(running, 'trwający przebieg', 'trwające przebiegi', 'trwających przebiegów')}. Rutyny z opcją „Uruchom po starcie” dokończę po restarcie.`);
   }
   if (!update.can_update || restarting) return { desc, notes, button: null };
   return { desc, notes, button: auto ? { label: 'Zrestartuj teraz', shortLabel: 'Restart' } : { label: 'Aktualizuj teraz', shortLabel: 'Aktualizuj' } };

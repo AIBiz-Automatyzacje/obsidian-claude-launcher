@@ -33,7 +33,8 @@ function createPulsClient({ baseUrl, token = null, timeoutMs = DEFAULT_TIMEOUT_M
       };
 
       const req = httpImpl.request({
-        hostname: base.hostname,
+        // URL trzyma IPv6 w nawiasach, a gniazdo chce sam adres.
+        hostname: base.hostname.replace(/^\[|\]$/g, ''),
         port: base.port || 80,
         path: pathname,
         method,
