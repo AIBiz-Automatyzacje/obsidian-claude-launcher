@@ -25,6 +25,8 @@ function emptyForm() {
     limitPolicy: 'wait',
     // #16: skrypt sprawdzający przed zaplanowanym przebiegiem; '' = brak.
     checkScript: '',
+    // null = wszystkie narzędzia; tekst (także pusty) = „Tylko wybrane”.
+    allowedTools: null,
   };
 }
 
@@ -62,6 +64,7 @@ function jobToForm(job) {
     notifyMode: job.notify_mode || 'always',
     limitPolicy: job.limit_policy || 'wait',
     checkScript: job.check_script || '',
+    allowedTools: job.allowed_tools || null,
   };
 }
 
@@ -75,12 +78,21 @@ const MESSAGES = {
   days: 'Wybierz co najmniej jeden dzień.',
   cron: 'Ten zapis jest niepełny albo błędny. Wpisz 5 pól, np. `30 8 * * 1-5`.',
   maxRetries: 'Od 0 do 5 ponowień.',
+  allowedTools: 'Wpisz nazwy po przecinku, np. Read, Edit, Bash(git *).',
   checkScript: 'Wpisz ścieżkę pliku, np. scripts/sprawdz-skrzynke.mjs.',
 };
 
 // Pole crona: cyfry, *, zakresy, listy, kroki i nazwy (MON, JAN). Puls (croner) sprawdzi
 // resztę; tu łapiemy to, co kursant zwykle psuje: liczbę pól i przypadkowe znaki.
 const CRON_FIELD = /^[\dA-Za-z*,/-]+$/;
+
+// Kształt nazw jak w Pulsie (lib/allowed-tools.js); przecinek w nawiasie należy do wzorca.
+const TOOL_NAME = /^(?:[A-Z][A-Za-z]+(?:\([^()\x00-\x1f\x7f]+\))?|mcp__[A-Za-z0-9][\w-]*\*?)$/;
+
+function isToolList(text) {
+  const names = text.split(/,(?![^()]*\))/).map((n) => n.trim()).filter(Boolean);
+  return names.length > 0 && names.every((n) => TOOL_NAME.test(n));
+}
 
 function scheduleError(spec) {
   const s = spec || { kind: 'manual' };
@@ -114,6 +126,11 @@ function formToPayload(form, { onSignal = false } = {}) {
   if (form.type !== 'script' && (checkScript.startsWith('-') || /[\x00-\x1f\x7f]/.test(checkScript))) {
     errors.checkScript = MESSAGES.checkScript;
   }
+  // Pusta lista zdjęłaby w Pulsie ograniczenie, więc „Tylko wybrane” bez nazw to błąd.
+  const allowedTools = form.allowedTools === null || form.allowedTools === undefined ? '' : String(form.allowedTools).trim();
+  if (form.type !== 'script' && typeof form.allowedTools === 'string' && !isToolList(allowedTools)) {
+    errors.allowedTools = MESSAGES.allowedTools;
+  }
   const retries = Number(form.maxRetries);
   if (!Number.isInteger(retries) || retries < 0 || retries > 5) errors.maxRetries = MESSAGES.maxRetries;
   if (Object.keys(errors).length) return { ok: false, errors };
@@ -139,6 +156,7 @@ function formToPayload(form, { onSignal = false } = {}) {
     payload.model = String(form.model || '');
     payload.limit_policy = form.limitPolicy === 'skip' ? 'skip' : 'wait';
     payload.check_script = checkScript;
+    payload.allowed_tools = allowedTools;
   }
   return { ok: true, payload };
 }

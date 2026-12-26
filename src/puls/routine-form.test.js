@@ -15,7 +15,7 @@ test('rutyna z API → formularz → to samo ciało (bez zmian przy zapisie bez 
   assert.deepEqual(out.payload, {
     name: 'Skrzynka', enabled: 1, job_type: 'claude', cron_expr: '30 8 * * 1-5', run_on_wake: 1,
     max_retries: 2, discord_notify: 0, telegram_notify: 1, skill_name: 'inbox', arguments: 'sprawdź',
-    notify_mode: 'always', model: '', limit_policy: 'wait', check_script: '',
+    notify_mode: 'always', model: '', limit_policy: 'wait', check_script: '', allowed_tools: '',
   });
 });
 
@@ -92,4 +92,15 @@ test('„Na sygnał”: zapis bez crona, a błąd niewidocznego harmonogramu nie
 test('modelOptions: model spoza listy zostaje widoczny i wybrany', () => {
   assert.deepEqual(f.modelOptions('opus').map((o) => o.value), ['', 'sonnet', 'opus', 'haiku']);
   assert.deepEqual(f.modelOptions('claude-opus-5-6').at(-1), { value: 'claude-opus-5-6', label: 'claude-opus-5-6' });
+});
+
+test('dozwolone narzędzia: roundtrip, „Wszystkie” czyści listę, pusta lista to błąd, skrypt bez pola', () => {
+  const form = f.jobToForm({ ...job, allowed_tools: 'Read, Bash(git log, *), mcp__asana__*' });
+  assert.equal(f.formToPayload(form).payload.allowed_tools, 'Read, Bash(git log, *), mcp__asana__*');
+  assert.equal(f.formToPayload({ ...form, allowedTools: null }).payload.allowed_tools, '');
+  for (const bad of ['', ' , ', 'read', 'Bash(', '*']) {
+    assert.equal(f.formToPayload({ ...form, allowedTools: bad }).errors.allowedTools, f.MESSAGES.allowedTools, bad);
+  }
+  const script = f.formToPayload({ ...form, type: 'script', command: 'a.mjs', allowedTools: '' });
+  assert.equal('allowed_tools' in script.payload, false);
 });
