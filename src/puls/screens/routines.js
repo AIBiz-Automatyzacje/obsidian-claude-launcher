@@ -242,6 +242,24 @@ function renderWhat(root, ctx, { form, skillsRes, validation }) {
   validation.slot('instructions', instr);
 }
 
+// Dozwolone narzędzia (Figma 10c). Przy sygnale treść przychodzi z zewnątrz, stąd podpowiedź.
+function renderAllowedTools(root, ctx, { form, validation }) {
+  if (form.type === 'script' || !ctx.has('jobs.allowed-tools')) return;
+  const isLimited = typeof form.allowedTools === 'string';
+  const hint = ctx.state.tab === 'signal'
+    ? 'Treść sygnału przysyła ktoś z zewnątrz, więc daj rutynie tylko to, czego potrzebuje.'
+    : isLimited ? 'Rutyna nie użyje niczego spoza listy. Po zmianie uruchom test.' : '';
+  const body = ui.field(root, { label: 'Dozwolone narzędzia', hint });
+  ui.chipGroup(body, {
+    options: [{ value: false, label: 'Wszystkie' }, { value: true, label: 'Tylko wybrane' }],
+    value: isLimited,
+    onChange: (v) => { form.allowedTools = v ? form.allowedTools || '' : null; ctx.rerender(); },
+  });
+  if (!isLimited) return;
+  ui.textInput(body, { value: form.allowedTools, mono: true, placeholder: 'Read, Edit, Bash(git *)', onInput: (v) => { form.allowedTools = v; validation.refresh(); }, onBlur: validation.blur('allowedTools') });
+  validation.slot('allowedTools', body);
+}
+
 function renderPolicies(root, ctx, { form, validation }) {
   // Polityki: limit konta (krok 5) i wyłączony komputer (run_on_wake, jest od 1.x).
   const policies = root.createDiv({ cls: 'puls-cols' });
@@ -349,6 +367,7 @@ async function renderDetail(root, ctx, jobId, { isWide = false } = {}) {
 
   renderWhen(root, ctx, { form, job, validation, env: envRes.ok ? envRes.data : {} });
   renderWhat(root, ctx, { form, skillsRes, validation });
+  renderAllowedTools(root, ctx, { form, validation });
   renderPolicies(root, ctx, { form, validation });
   validation.refresh();
 

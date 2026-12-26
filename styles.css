@@ -146,6 +146,7 @@
 .puls-time { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--puls-pole); color: var(--puls-tekst2); }
 .puls-time-input { width: 52px; border: none; background: transparent; padding: 0; height: 24px; font-family: var(--puls-mono); color: var(--puls-tekst); }
 .puls-time .puls-select { min-height: 24px; height: 24px; border: none; padding: 0 4px; width: auto; }
+.puls-field-body > * + * { margin-top: 6px; }
 .puls-field-bare .puls-field-label, .puls-field-bare .puls-field-body { display: none; }
 .puls-link { color: var(--puls-akcent); font-size: 12px; cursor: pointer; }
 .puls-hint { font-size: 11px; color: var(--puls-tekst2); }

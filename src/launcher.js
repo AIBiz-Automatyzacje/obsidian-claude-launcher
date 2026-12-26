@@ -933,7 +933,7 @@ module.exports = class ClaudeLauncher extends Plugin {
     }));
     this.registerObsidianProtocolHandler('claude-launcher', (params) => {
       const id = String(params.attach || '');
-      if (/^[a-z0-9-]{4,64}$/i.test(id)) this.attach(id);
+      if (/^[a-z0-9][a-z0-9-]{3,63}$/i.test(id)) this.attach(id);
       // Raport reflecta (strona HTML) wysyła wybór prosto do pola promptu. Tylko ta jedna
       // komenda: inaczej dowolna strona w sieci mogłaby wpisać coś do sesji Claude.
       const prompt = String(params.prompt || '');
