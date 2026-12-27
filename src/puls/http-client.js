@@ -48,7 +48,8 @@ function createPulsClient({ baseUrl, token = null, timeoutMs = DEFAULT_TIMEOUT_M
           let data = null;
           try { data = text ? JSON.parse(text) : null; } catch { data = text; }
           if (res.statusCode >= 200 && res.statusCode < 300) return finish({ ok: true, status: res.statusCode, data });
-          const message = data && typeof data === 'object' && data.error ? data.error : `HTTP ${res.statusCode}`;
+          // `message` zamiast `error` wysyła np. odmowa aktualizacji (409) ze starszych wersji Pulsa.
+          const message = (data && typeof data === 'object' && (data.error || data.message)) || `HTTP ${res.statusCode}`;
           const kind = res.statusCode === 401 || res.statusCode === 403 ? 'forbidden'
             : res.statusCode === 404 ? 'not_found' : 'http';
           finish({ ok: false, kind, status: res.statusCode, message, data });

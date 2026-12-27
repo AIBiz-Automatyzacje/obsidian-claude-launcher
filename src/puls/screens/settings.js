@@ -40,6 +40,13 @@ async function saved(promise, ctx, what) {
 function renderUpdates(root, ctx, { update, channel, running }) {
   const view = updateView(update, running);
   const box = section(root, { title: 'Aktualizacje', desc: view.desc });
+  // Instancja testowa: kanał i wersje nic tu nie znaczą, zostaje samo wyjaśnienie z Pulsa.
+  if (update && update.status === 'disabled') {
+    const info = box.createDiv({ cls: 'puls-banner' });
+    ui.icon(info, 'quiet', 16);
+    info.createDiv({ cls: 'puls-grow', text: update.message });
+    return;
+  }
   const row = box.createDiv({ cls: 'puls-bar puls-set-wrap' });
   if (channel) {
     row.createSpan({ cls: 'puls-label-inline', text: 'Kanał' });

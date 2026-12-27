@@ -15,6 +15,8 @@ const PHASE_NOTE = {
 // update = odpowiedź GET /api/update; running = liczba trwających przebiegów.
 // Zwraca { desc, notes[], button: { label, shortLabel } | null }.
 function updateView(update, running) {
+  // Instancja testowa Pulsa: nic się nie zainstaluje, więc nie obiecujemy przycisku ani restartu.
+  if (update && update.status === 'disabled') return { desc: '', notes: [], button: null };
   const auto = update && update.auto && update.auto.enabled ? update.auto : null;
   const desc = auto
     ? 'Nowa wersja instaluje się sama w przerwie między przebiegami. Możesz też zrestartować od razu.'
