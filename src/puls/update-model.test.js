@@ -32,6 +32,11 @@ test('updateView: brak aktualizacji albo brak odpowiedzi → bez przycisku', () 
   assert.deepEqual(updateView(null, 0).notes, []);
 });
 
+test('updateView: instancja testowa → bez przycisku i bez obietnicy aktualizacji', () => {
+  const view = updateView({ ...BASE, can_update: false, status: 'disabled' }, 2);
+  assert.deepEqual(view, { desc: '', notes: [], button: null });
+});
+
 test('updateView: Puls zna kierunek zmiany — notatka tylko, gdy wersja nie jest na pewno nowsza', () => {
   const auto = { enabled: true, phase: 'idle', last_error: '' };
   assert.deepEqual(updateView({ ...BASE, auto, relation: 'ahead' }, 0).notes, []);
