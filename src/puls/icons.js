@@ -34,6 +34,24 @@ const ICONS = {
   offline: icon(require('@hugeicons/core-free-icons/WifiDisconnected01Icon')),
   local: icon(require('@hugeicons/core-free-icons/ComputerIcon')),
   server: icon(require('@hugeicons/core-free-icons/ServerStack01Icon')),
+  // Ikony rutyn; nazwy po „look-” zna routine-look.js.
+  'look-mail': icon(require('@hugeicons/core-free-icons/Mail01Icon')),
+  'look-backup': icon(require('@hugeicons/core-free-icons/ServerStack01Icon')),
+  'look-chart': icon(require('@hugeicons/core-free-icons/ChartHistogramIcon')),
+  'look-memory': icon(require('@hugeicons/core-free-icons/AiBrain01Icon')),
+  'look-idea': icon(require('@hugeicons/core-free-icons/Idea01Icon')),
+  'look-search': icon(require('@hugeicons/core-free-icons/Telescope01Icon')),
+  'look-money': icon(require('@hugeicons/core-free-icons/Invoice01Icon')),
+  'look-calendar': icon(require('@hugeicons/core-free-icons/Calendar03Icon')),
+  'look-tasks': icon(require('@hugeicons/core-free-icons/CheckListIcon')),
+  'look-news': icon(require('@hugeicons/core-free-icons/News01Icon')),
+  'look-chat': icon(require('@hugeicons/core-free-icons/BubbleChatIcon')),
+  'look-video': icon(require('@hugeicons/core-free-icons/Video01Icon')),
+  'look-people': icon(require('@hugeicons/core-free-icons/UserGroupIcon')),
+  'look-web': icon(require('@hugeicons/core-free-icons/Globe02Icon')),
+  'look-note': icon(require('@hugeicons/core-free-icons/Note01Icon')),
+  'look-code': icon(require('@hugeicons/core-free-icons/SourceCodeIcon')),
+  'look-spark': icon(require('@hugeicons/core-free-icons/SparklesIcon')),
 };
 
 const escapeAttr = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');

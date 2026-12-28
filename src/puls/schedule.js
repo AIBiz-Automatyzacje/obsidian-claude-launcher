@@ -55,7 +55,7 @@ function buildCron(spec) {
       return INTERVAL_MINUTES.includes(n) ? `*/${n} * * * *` : null;
     }
     case 'hourly': {
-      const n = Number(spec.minute ?? 0);
+      const n = spec.minute === undefined ? 0 : spec.minute;
       return Number.isInteger(n) && n >= 0 && n <= 59 ? `${n} * * * *` : null;
     }
     case 'custom': return String(spec.cron || '').trim() || null;
@@ -132,4 +132,28 @@ function defaultRunOnWake(expr) {
   return !(s.kind === 'interval');
 }
 
-module.exports = { DAY_SHORT, WEEK_ORDER, INTERVAL_MINUTES, normalizeDays, parseTime, buildCron, parseCron, describeCron, defaultRunOnWake };
+// Pierwsze słowo zdania w formularzu (Figma v4, M3).
+const FREQUENCY_LABEL = {
+  daily: 'Codziennie', weekdays: 'W dni robocze', weekly: 'Co tydzień', interval: 'Co kilka minut',
+  hourly: 'Co godzinę', custom: 'Własny harmonogram (cron)', manual: 'Tylko ręcznie',
+};
+// Bez `manual`: rutynę bez terminów daje zakładka „Na sygnał” albo wyłączenie.
+const FREQUENCIES = ['daily', 'weekdays', 'weekly', 'interval', 'hourly', 'custom'];
+
+const frequencyLabel = (spec) => FREQUENCY_LABEL[spec.kind] || FREQUENCY_LABEL.custom;
+
+// Zmiana częstotliwości zachowuje to, co da się zachować: godzinę, dni, a przy własnym
+// zapisie cały dotychczasowy harmonogram jako cron do poprawienia.
+function withFrequency(spec, kind) {
+  if (kind === spec.kind) return spec;
+  const time = spec.time || '8:30';
+  switch (kind) {
+    case 'weekly': return { kind, days: spec.kind === 'weekdays' ? [1, 2, 3, 4, 5] : [1], time };
+    case 'interval': return { kind, minutes: 15 };
+    case 'hourly': return { kind, minute: 0 };
+    case 'custom': return { kind, cron: buildCron(spec) || '' };
+    default: return { kind, time };
+  }
+}
+
+module.exports = { FREQUENCIES, frequencyLabel, withFrequency, DAY_SHORT, WEEK_ORDER, INTERVAL_MINUTES, normalizeDays, parseTime, buildCron, parseCron, describeCron, defaultRunOnWake };

@@ -5,12 +5,15 @@
 
 const { describeStatus } = require('./run-status');
 const { formatShortDate, formatDuration, parsePulsDate } = require('./format');
+const { dayKey, longDayLabel } = require('./calendar');
 
 const TITLE_BY_STATUS = {
   running: 'Pracuje…',
   queued: 'Czeka w kolejce',
   killed: 'Zatrzymany ręcznie',
   timeout: 'Przekroczony czas',
+  // Cichy przebieg = rutyna odpowiedziała [[no-update]].
+  quiet: 'Nic nowego',
 };
 
 // Komunikaty Pulsa po angielsku (kontrakt API i logów) → tekst dla człowieka.
@@ -69,4 +72,21 @@ function noteFor(run) {
   return run.result_note || errorText(run.error_msg) || 'Brak notatki — zajrzyj do pełnego wyniku.';
 }
 
-module.exports = { errorText, runTitle, runMeta, runDuration, noteFor };
+// Historia dzieli przebiegi na dni (Figma M7). Grupy w kolejności pierwszego wystąpienia,
+// więc lista od najnowszych daje dni od najnowszego.
+function groupByDay(runs, now = new Date()) {
+  const yesterday = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  const groups = new Map();
+  for (const run of runs) {
+    const at = parsePulsDate(run.started_at || run.queued_at);
+    const key = at ? dayKey(at) : '';
+    if (!groups.has(key)) {
+      const label = !key ? 'Bez daty' : key === dayKey(now) ? 'Dziś' : key === yesterday ? 'Wczoraj' : longDayLabel(key);
+      groups.set(key, { label, runs: [] });
+    }
+    groups.get(key).runs.push(run);
+  }
+  return [...groups.values()];
+}
+
+module.exports = { groupByDay, errorText, runTitle, runMeta, runDuration, noteFor };

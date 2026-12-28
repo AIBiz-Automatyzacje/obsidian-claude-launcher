@@ -31,6 +31,8 @@ test('formatShortDate: dziś i dzień tygodnia z datą (czas lokalny)', () => {
   const now = new Date(2026, 11, 20, 15, 0);
   assert.equal(f.formatShortDate(new Date(2026, 11, 20, 13, 30), now), 'dziś, 13:30');
   assert.equal(f.formatShortDate(new Date(2026, 11, 18, 8, 5), now), 'pt 18.12, 8:05');
+  assert.equal(f.formatShortDate(new Date(2026, 11, 21, 8, 30), now), 'jutro, 8:30');
+  assert.equal(f.formatShortDate(new Date(2026, 11, 19, 23, 59), now), 'wczoraj, 23:59');
   assert.equal(f.formatShortDate(null, now), '–');
 });
 
@@ -48,4 +50,11 @@ test('resultText: ostatnia linia result, inaczej surowe wyjście', () => {
   assert.equal(resultText(out), 'Gotowe');
   assert.equal(resultText('zwykły log\n'), 'zwykły log');
   assert.equal(resultText(''), '');
+});
+
+test('formatClock: minuty i sekundy, z godziną powyżej 60 minut, bez wartości ujemnych', () => {
+  assert.equal(f.formatClock(252000), '4:12');
+  assert.equal(f.formatClock(3852000), '1:04:12');
+  assert.equal(f.formatClock(-5000), '0:00');
+  assert.equal(f.formatClock(NaN), '0:00');
 });

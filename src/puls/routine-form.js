@@ -27,6 +27,8 @@ function emptyForm() {
     checkScript: '',
     // null = wszystkie narzędzia; tekst (także pusty) = „Tylko wybrane”.
     allowedTools: null,
+    // „ikona:kolor”; '' = dobór automatyczny (routine-look.js).
+    look: '',
   };
 }
 
@@ -65,6 +67,7 @@ function jobToForm(job) {
     limitPolicy: job.limit_policy || 'wait',
     checkScript: job.check_script || '',
     allowedTools: job.allowed_tools || null,
+    look: job.look || '',
   };
 }
 
@@ -75,6 +78,7 @@ const MESSAGES = {
   command: 'Wpisz komendę skryptu.',
   time: 'Wpisz godzinę w formacie 8:30.',
   interval: 'Wybierz, co ile minut.',
+  minute: 'Wpisz minutę od 0 do 59.',
   days: 'Wybierz co najmniej jeden dzień.',
   cron: 'Ten zapis jest niepełny albo błędny. Wpisz 5 pól, np. `30 8 * * 1-5`.',
   maxRetries: 'Od 0 do 5 ponowień.',
@@ -102,6 +106,7 @@ function scheduleError(spec) {
   }
   if (buildCron(s) !== null) return null;
   if (s.kind === 'interval') return MESSAGES.interval;
+  if (s.kind === 'hourly') return MESSAGES.minute;
   if (s.kind === 'weekly' && !(s.days || []).length) return MESSAGES.days;
   return MESSAGES.time;
 }
@@ -145,6 +150,7 @@ function formToPayload(form, { onSignal = false } = {}) {
     discord_notify: form.discord ? 1 : 0,
     telegram_notify: form.telegram ? 1 : 0,
     notify_mode: form.notifyMode || defaultNotifyMode(form.type),
+    look: String(form.look || ''),
   };
   if (payload.job_type === 'script') {
     payload.command = String(form.command).trim();

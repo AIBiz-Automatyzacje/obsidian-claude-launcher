@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fc = require('fast-check');
-const { monthGrid, monthLabel, longDayLabel, plural, parseDayKey } = require('./calendar');
+const { monthGrid, monthLabel, longDayLabel, plural, parseDayKey, groupPlanned } = require('./calendar');
 
 test('monthGrid: grudzień 2026 zaczyna się od pon 30.11 i ma 5 tygodni', () => {
   const grid = monthGrid(2026, 11);
@@ -35,4 +35,10 @@ test('etykiety: miesiąc, dzień panelu i odmiana', () => {
   assert.equal(longDayLabel('2026-12-10'), 'Czwartek, 10 grudnia');
   assert.deepEqual([1, 2, 5, 12, 22, 25].map((n) => plural(n, 'przebieg', 'przebiegi', 'przebiegów')),
     ['przebieg', 'przebiegi', 'przebiegów', 'przebiegów', 'przebiegi', 'przebiegów']);
+});
+
+test('groupPlanned: jeden wiersz na rutynę z pierwszym terminem i liczbą', () => {
+  const plan = [{ job_id: 1, name: 'A', at: '08:00' }, { job_id: 2, name: 'B', at: '08:15' }, { job_id: 1, name: 'A', at: '08:30' }];
+  assert.deepEqual(groupPlanned(plan), [{ job_id: 1, name: 'A', at: '08:00', count: 2 }, { job_id: 2, name: 'B', at: '08:15', count: 1 }]);
+  assert.deepEqual(groupPlanned([]), []);
 });

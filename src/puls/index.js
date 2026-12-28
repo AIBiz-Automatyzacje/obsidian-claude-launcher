@@ -16,6 +16,8 @@ const { readPulsSettings, buildServerList } = require('./servers');
 // zgłoszeniu. Zamknięcie okna nie przerywa instalatora.
 class InstallModal extends Modal {
   onOpen() {
+    this.modalEl.addClass('puls-scope');
+    this.contentEl.addClass('puls-ui');
     this.titleEl.setText('Instaluję Pulsa');
     this.status = this.contentEl.createDiv({ cls: 'puls-muted', text: 'To potrwa 1–3 minuty.' });
     this.log = this.contentEl.createEl('pre', { cls: 'puls-install-log' });

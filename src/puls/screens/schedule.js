@@ -1,14 +1,15 @@
 'use strict';
 
-// Ekran Harmonogram (Figma 2a/2b): miesiąc z liczbą przebiegów na dzień (przeszłość)
-// i planem z cronów (przyszłość), znacznik nieudanych, filtr rutyny i panel dnia.
-// Najgorszy przypadek kompaktu (460 px): dzień ~55 px z ikoną błędu i „×16” — licznik
-// nieudanych chowa wtedy CSS, zostaje sama ikona.
+// Ekran Harmonogram (Figma v4, M5): miesiąc z liczbą przebiegów na dzień (przeszłość) i
+// planem z cronów (przyszłość), a pod nim lista wybranego dnia. Na szerokiej karcie lista
+// stoi obok kalendarza. Na start wybrany jest dzisiejszy dzień.
 
 const ui = require('../ui');
-const { monthGrid, monthLabel, longDayLabel, dayKey, plural, WEEK_HEADER } = require('../calendar');
+const { monthGrid, monthLabel, longDayLabel, dayKey, plural, groupPlanned, WEEK_HEADER } = require('../calendar');
 const { runTitle } = require('../run-text');
-const { parsePulsDate } = require('../format');
+const { parsePulsDate, formatTime } = require('../format');
+const { describeStatus } = require('../run-status');
+const { lookFor } = require('../routine-look');
 
 function shiftMonth(st, delta) {
   const d = new Date(st.year, st.month + delta, 1);
@@ -17,70 +18,56 @@ function shiftMonth(st, delta) {
   st.openDay = null;
 }
 
+function goToday(st) {
+  const now = new Date();
+  st.year = now.getFullYear();
+  st.month = now.getMonth();
+  st.openDay = dayKey(now);
+}
+
 function renderBar(root, ctx, jobs) {
   const st = ctx.state;
   const bar = root.createDiv({ cls: 'puls-bar puls-cal-bar' });
-  ui.button(bar, { iconName: 'arrowLeft', title: 'Poprzedni miesiąc', variant: 'quiet', onClick: () => { shiftMonth(st, -1); ctx.rerender(); } });
-  ui.button(bar, { iconName: 'arrowRight', title: 'Następny miesiąc', variant: 'quiet', onClick: () => { shiftMonth(st, 1); ctx.rerender(); } });
-  ui.button(bar, { label: 'Dziś', onClick: () => { const now = new Date(); st.year = now.getFullYear(); st.month = now.getMonth(); st.openDay = null; ctx.rerender(); } });
   bar.createDiv({ cls: 'puls-cal-month', text: monthLabel(st.year, st.month) });
-  bar.createDiv({ cls: 'puls-spacer' });
   ui.select(bar, {
-    options: [{ value: '', label: 'Wszystkie rutyny' }, ...jobs.map((j) => ({ value: String(j.id), label: j.name }))],
+    options: [{ value: '', label: 'Każda rutyna' }, ...jobs.map((j) => ({ value: String(j.id), label: j.name }))],
     value: st.jobId ? String(st.jobId) : '',
-    onChange: (v) => { st.jobId = v ? Number(v) : null; st.openDay = null; ctx.rerender(); },
-  }).addClass('puls-filter-select');
+    cls: 'is-filter',
+    ariaLabel: 'Rutyna',
+    onChange: (v) => { st.jobId = v ? Number(v) : null; ctx.rerender(); },
+  });
+  ui.button(bar, { label: 'Dziś', onClick: () => { goToday(st); ctx.rerender(); } });
+  ui.button(bar, { iconName: 'arrowLeft', title: 'Poprzedni miesiąc', onClick: () => { shiftMonth(st, -1); ctx.rerender(); } });
+  ui.button(bar, { iconName: 'arrowRight', title: 'Następny miesiąc', onClick: () => { shiftMonth(st, 1); ctx.rerender(); } });
 }
 
-function renderDayCell(week, cell, info, { today, onOpen }) {
-  const isPast = cell.key < today;
+function renderDayCell(week, cell, info, { today, isOpen, onOpen }) {
   const el = week.createEl('button', { cls: 'puls-cal-day' });
+  const { runs = 0, failed = 0, planned = 0 } = info || {};
+  const isPast = cell.key < today;
   if (!cell.inMonth) el.addClass('is-other');
   if (cell.key === today) el.addClass('is-today');
+  if (isOpen) el.addClass('is-open');
+  el.setAttr('aria-pressed', String(isOpen));
   el.createDiv({ cls: 'puls-cal-date', text: String(cell.day) });
-  const marks = el.createDiv({ cls: 'puls-cal-marks' });
-  if (info && info.failed) {
-    const fail = marks.createDiv({ cls: 'puls-cal-fail', attr: { 'aria-label': `${info.failed} nieudane` } });
-    ui.icon(fail, 'error', 11, 'is-danger');
-    fail.createSpan({ cls: 'puls-cal-fail-n', text: String(info.failed) });
-  }
-  marks.createDiv({ cls: 'puls-spacer' });
-  if (info && info.runs) marks.createDiv({ cls: 'puls-badge', text: `×${info.runs}` });
-  else if (info && info.planned && !isPast) marks.createDiv({ cls: 'puls-badge is-plan', text: `×${info.planned}` });
-  const label = [`${cell.day}`];
-  if (info && info.runs) label.push(`${info.runs} ${plural(info.runs, 'przebieg', 'przebiegi', 'przebiegów')}`);
-  if (info && info.planned && !isPast) label.push(`plan: ${info.planned}`);
+  const marks = el.createDiv({ cls: `puls-cal-marks${failed ? ' is-danger' : ''}` });
+  if (failed) ui.icon(marks, 'error', 11);
+  if (runs) marks.createSpan({ text: `×${runs}` });
+  // Dziś obok wykonanych stoi to, co jeszcze ruszy.
+  if (planned && !isPast) marks.createSpan({ cls: 'puls-cal-plan', text: runs ? `+${planned}` : `×${planned}` });
+  const label = [longDayLabel(cell.key)];
+  if (runs) label.push(`${runs} ${plural(runs, 'przebieg', 'przebiegi', 'przebiegów')}`);
+  if (failed) label.push(`${failed} ${plural(failed, 'nieudany', 'nieudane', 'nieudanych')}`);
+  if (planned && !isPast) label.push(`${planned} w planie`);
   el.setAttr('aria-label', label.join(', '));
   el.addEventListener('click', () => onOpen(cell.key));
 }
 
-function renderLegend(root, ctx) {
-  const legend = root.createDiv({ cls: 'puls-cal-legend' });
-  const item = (build, text) => { const it = legend.createDiv({ cls: 'puls-inline' }); build(it); it.createSpan({ text }); };
-  item((it) => it.createDiv({ cls: 'puls-badge', text: '×3' }), 'przebiegi');
-  item((it) => it.createDiv({ cls: 'puls-badge is-plan', text: '×2' }), 'plan');
-  item((it) => ui.icon(it, 'error', 13, 'is-danger'), 'nieudany');
-  if (ctx.has('runs.attention')) item((it) => ui.icon(it, 'attention', 13, 'is-attention'), 'do decyzji');
-  if (ctx.has('runs.skipped')) item((it) => ui.icon(it, 'skipped', 13, 'is-calm'), 'pominięty');
-  root.createDiv({ cls: 'puls-hint', text: 'Liczba to przebiegi danego dnia, a w przyszłości plan. Kliknij dzień, żeby zobaczyć szczegóły.' });
-}
-
-function timeOf(value) {
-  const d = value instanceof Date ? value : parsePulsDate(value);
-  return d ? `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` : '–';
-}
-
-async function renderDayPanel(layer, ctx, key) {
-  const st = ctx.state;
-  const panel = ui.card(layer, 'puls-day-panel');
-  const head = panel.createDiv({ cls: 'puls-bar puls-day-head' });
-  const title = head.createDiv({ cls: 'puls-grow' });
-  title.createDiv({ cls: 'puls-h3', text: longDayLabel(key) });
-  const summary = title.createDiv({ cls: 'puls-muted', text: 'Wczytuję…' });
-  ui.button(head, { iconName: 'close', title: 'Zamknij', variant: 'quiet', onClick: () => { st.openDay = null; ctx.rerender(); } });
-
-  const res = await ctx.api.scheduleDay({ date: key, jobId: st.jobId });
-  if (!ctx.isCurrent()) return;
+function renderDayPanel(root, key, res, { jobs, onOpen }) {
+  const panel = ui.card(root, 'puls-list puls-day-panel');
+  const head = panel.createDiv({ cls: 'puls-day-head' });
+  head.createDiv({ cls: 'puls-h3', text: longDayLabel(key) });
+  const summary = head.createDiv({ cls: 'puls-muted' });
   if (!res.ok) { summary.setText(`Nie pobrałem dnia: ${res.message}`); return; }
   const { runs, planned } = res.data;
   // Pominięte i czekające widać na liście, ale nie są przebiegami (tak samo liczy je kalendarz).
@@ -89,29 +76,23 @@ async function renderDayPanel(layer, ctx, key) {
   const parts = [`${done} ${plural(done, 'przebieg', 'przebiegi', 'przebiegów')}`];
   if (failed) parts.push(`${failed} ${plural(failed, 'nieudany', 'nieudane', 'nieudanych')}`);
   if (planned.length) parts.push(`${planned.length} w planie`);
-  summary.setText(parts.join(' · '));
+  summary.setText(runs.length || planned.length ? parts.join(', ') : 'Nic się nie działo i nic nie jest zaplanowane.');
 
   const rows = [
     ...runs.map((r) => ({ at: r.started_at || r.queued_at, run: r })),
-    ...planned.map((p) => ({ at: p.at, plan: p })),
+    ...groupPlanned(planned).map((p) => ({ at: p.at, plan: p })),
   ].sort((a, b) => (parsePulsDate(a.at) || 0) - (parsePulsDate(b.at) || 0));
-  if (!rows.length) {
-    panel.createDiv({ cls: 'puls-muted puls-day-empty', text: 'Tego dnia nic się nie działo i nic nie jest zaplanowane.' });
-    return;
-  }
-  const list = panel.createDiv({ cls: 'puls-day-list' });
+  const byId = new Map(jobs.map((j) => [j.id, j]));
   for (const { at, run, plan } of rows) {
-    const row = list.createDiv({ cls: `puls-day-row${run ? ' is-clickable' : ''}`, attr: run ? { role: 'button' } : {} });
-    row.createDiv({ cls: 'puls-day-time', text: timeOf(at) });
-    const text = row.createDiv({ cls: 'puls-run-text' });
-    text.createDiv({ cls: 'puls-run-title', text: run ? runTitle(run) : 'Zaplanowany' });
-    text.createDiv({ cls: 'puls-run-meta', text: run ? (run.job_name || `#${run.job_id}`) : plan.name });
-    if (run) {
-      ui.status(row, run.status);
-      ui.activate(row, () => ctx.navigate('history', { runId: run.id, jobId: run.job_id }));
-    } else {
-      row.createDiv({ cls: 'puls-badge is-plan', text: 'plan' });
-    }
+    const name = run ? (run.job_name || `#${run.job_id}`) : plan.name;
+    const row = panel.createDiv({ cls: `puls-item${run ? '' : ' is-static is-plan'}`, attr: run ? { role: 'button' } : {} });
+    ui.tile(row, lookFor(byId.get(run ? run.job_id : plan.job_id) || { name }), 's');
+    const text = row.createDiv({ cls: 'puls-item-text' });
+    text.createDiv({ cls: `puls-item-title is-${run ? describeStatus(run.status).tone : 'calm'}`, text: run ? runTitle(run) : name });
+    text.createDiv({ cls: 'puls-item-sub', text: run ? name : plan.count > 1 ? `${plan.count} ${plural(plan.count, 'przebieg', 'przebiegi', 'przebiegów')} w planie` : 'w planie' });
+    if (run && run.status === 'running') ui.timer(row, run.started_at);
+    else row.createDiv({ cls: 'puls-item-when', text: `${plan && plan.count > 1 ? 'od ' : ''}${formatTime(at)}` });
+    if (run) ui.activate(row, () => onOpen(run));
   }
 }
 
@@ -122,33 +103,34 @@ async function renderSchedule(root, ctx) {
     pane.createDiv({ cls: 'puls-muted puls-pane-placeholder', text: 'Ten Puls jeszcze nie pokazuje harmonogramu. Zaktualizuj go w Ustawieniach.' });
     return;
   }
-  if (st.year === undefined) { const now = new Date(); st.year = now.getFullYear(); st.month = now.getMonth(); }
+  if (st.year === undefined) goToday(st);
   const grid = monthGrid(st.year, st.month);
-  const [jobsRes, res] = await Promise.all([ctx.api.jobs(), ctx.api.schedule({ from: grid.from, to: grid.to, jobId: st.jobId })]);
+  const [jobsRes, res, dayRes] = await Promise.all([
+    ctx.api.jobs(),
+    ctx.api.schedule({ from: grid.from, to: grid.to, jobId: st.jobId }),
+    st.openDay ? ctx.api.scheduleDay({ date: st.openDay, jobId: st.jobId }) : null,
+  ]);
   if (!ctx.isCurrent()) return;
-  renderBar(pane, ctx, jobsRes.ok ? jobsRes.data.filter((j) => !j.routine) : []);
+  const jobs = jobsRes.ok ? jobsRes.data : [];
+  const split = pane.createDiv({ cls: 'puls-cal-split' });
+  const main = split.createDiv({ cls: 'puls-cal-main' });
+  renderBar(main, ctx, jobs.filter((j) => !j.routine));
   if (!res.ok) {
-    pane.createDiv({ cls: 'puls-form-error', text: `Nie pobrałem harmonogramu: ${res.message}` });
+    main.createDiv({ cls: 'puls-form-error', text: `Nie pobrałem harmonogramu: ${res.message}` });
     return;
   }
   const byDay = new Map(res.data.days.map((d) => [d.date, d]));
   const today = dayKey(new Date());
-  const cal = pane.createDiv({ cls: 'puls-cal' });
+  const cal = main.createDiv({ cls: 'puls-cal' });
   const head = cal.createDiv({ cls: 'puls-cal-week is-head' });
   for (const name of WEEK_HEADER) head.createDiv({ cls: 'puls-cal-wd', text: name });
-  const body = cal.createDiv({ cls: 'puls-cal-grid' });
   for (const week of grid.weeks) {
-    const row = body.createDiv({ cls: 'puls-cal-week' });
+    const row = cal.createDiv({ cls: 'puls-cal-week' });
     for (const cell of week) {
-      renderDayCell(row, cell, byDay.get(cell.key), { today, onOpen: (key) => { st.openDay = key; ctx.rerender(); } });
+      renderDayCell(row, cell, byDay.get(cell.key), { today, isOpen: cell.key === st.openDay, onOpen: (key) => { st.openDay = key; ctx.rerender(); } });
     }
   }
-  if (st.openDay) {
-    const layer = cal.createDiv({ cls: 'puls-cal-layer' });
-    layer.addEventListener('click', (e) => { if (e.target === layer) { st.openDay = null; ctx.rerender(); } });
-    await renderDayPanel(layer, ctx, st.openDay);
-  }
-  renderLegend(pane, ctx);
+  if (dayRes) renderDayPanel(split, st.openDay, dayRes, { jobs, onOpen: (run) => ctx.navigate('history', { runId: run.id, jobId: run.job_id }) });
 }
 
 module.exports = { renderSchedule };

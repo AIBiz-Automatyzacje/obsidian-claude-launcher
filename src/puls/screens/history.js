@@ -1,11 +1,11 @@
 'use strict';
 
-// Ekran Historia (Figma 4, 9a, 9b, K5): „Do decyzji”, filtry stanów i rutyny, lista
-// przebiegów z rozwijanymi szczegółami. Filtry z kroku 5 (Wymaga uwagi, Pominięte, ciche)
+// Ekran Historia (Figma v4, M7): filtry stanów i rutyny, przebiegi pogrupowane w dni,
+// z rozwijanymi szczegółami. Filtry z kroku 5 (Wymaga uwagi, Pominięte, ciche)
 // pokazujemy tylko, gdy Puls zgłasza te statusy.
 
 const ui = require('../ui');
-const { DECIDE_RUNS, decisionsFor, renderDecide } = require('../decide');
+const { groupByDay } = require('../run-text');
 const { renderRunItem } = require('../run-item');
 
 const PAGE = 30;
@@ -39,17 +39,13 @@ function renderFilters(root, ctx, jobs) {
     if (f.capability && !ctx.has(f.capability)) continue;
     ui.chip(chips, { label: f.label, active: st.filter === f.value, onClick: () => { st.filter = f.value; st.limit = PAGE; ctx.rerender(); } });
   }
-  const range = box.createDiv({ cls: 'puls-bar' });
-  if (ctx.has('runs.quiet')) {
-    ui.toggle(range, { on: Boolean(st.showQuiet), label: 'Pokaż ciche', onChange: (v) => { st.showQuiet = v; ctx.rerender(); } });
-    range.createSpan({ cls: 'puls-label-inline', text: 'Pokaż ciche' });
-  }
-  range.createDiv({ cls: 'puls-spacer' });
-  ui.select(range, {
-    options: [{ value: '', label: 'Wszystkie rutyny' }, ...jobs.map((j) => ({ value: String(j.id), label: j.name }))],
+  ui.select(box, {
+    options: [{ value: '', label: 'Każda rutyna' }, ...jobs.map((j) => ({ value: String(j.id), label: j.name }))],
     value: st.jobId ? String(st.jobId) : '',
+    cls: 'is-filter',
+    ariaLabel: 'Rutyna',
     onChange: (v) => { st.jobId = v ? Number(v) : null; st.limit = PAGE; ctx.rerender(); },
-  }).addClass('puls-filter-select');
+  });
 }
 
 async function renderHistory(root, ctx) {
@@ -72,21 +68,13 @@ async function renderHistory(root, ctx) {
   if (!st.expanded) st.expanded = new Set();
 
   const pane = root.createDiv({ cls: 'puls-pane' });
-  const [jobsRes, recentRes, runsRes] = await Promise.all([
-    ctx.api.jobs(), ctx.api.recentRuns(DECIDE_RUNS), fetchRuns(ctx, { filter: st.filter, jobId: st.jobId, limit: st.limit + 1, showQuiet: st.showQuiet }),
+  const [jobsRes, runsRes] = await Promise.all([
+    ctx.api.jobs(), fetchRuns(ctx, { filter: st.filter, jobId: st.jobId, limit: st.limit + 1, showQuiet: st.showQuiet }),
   ]);
   if (!ctx.isCurrent()) return;
   const jobs = jobsRes.ok ? jobsRes.data.filter((j) => !j.routine) : [];
-  const names = new Map((jobsRes.ok ? jobsRes.data : []).map((j) => [j.id, j.name]));
+  const byId = new Map((jobsRes.ok ? jobsRes.data : []).map((j) => [j.id, j]));
 
-  renderDecide(pane, decisionsFor(jobs, recentRes.ok ? recentRes.data : []), {
-    onOpen: (job, run) => {
-      st.filter = 'all';
-      st.jobId = job.id;
-      st.expanded.add(run.id);
-      ctx.rerender();
-    },
-  });
   renderFilters(pane, ctx, jobs);
 
   if (!runsRes.ok) {
@@ -102,31 +90,46 @@ async function renderHistory(root, ctx) {
   if (wanted && st.filter === 'all' && !runs.some((r) => r.id === wanted)) {
     const res = await ctx.api.run(wanted);
     if (!ctx.isCurrent()) return;
-    if (res.ok && (!st.jobId || res.data.job_id === st.jobId)) runs = [res.data, ...runs];
+    if (res.ok && (!st.jobId || res.data.job_id === st.jobId)) runs = [...runs, res.data];
   }
   if (!runs.length && !hasMore) {
     pane.createDiv({ cls: 'puls-muted puls-pane-placeholder', text: st.filter === 'all' ? 'Jeszcze nie było żadnego przebiegu.' : 'Brak przebiegów z tym stanem.' });
     return;
   }
-  const list = ui.card(pane, 'puls-list');
-  for (const run of runs) {
-    const item = renderRunItem(list, run, ctx, {
-      jobName: names.get(run.job_id) || `#${run.job_id}`,
-      expanded: st.expanded.has(run.id),
-      onToggle: () => {
-        if (st.expanded.has(run.id)) st.expanded.delete(run.id); else st.expanded.add(run.id);
-        ctx.rerender();
-      },
-    });
-    if (run.id === st.scrollToRun) {
-      st.scrollToRun = null;
-      ctx.onMounted(() => item.scrollIntoView({ block: 'center' }));
-    }
+  for (const group of groupByDay(runs)) {
+    const section = pane.createDiv({ cls: 'puls-group' });
+    section.createDiv({ cls: 'puls-group-label', text: group.label });
+    const list = ui.card(section, 'puls-list');
+    for (const run of group.runs) renderRun(list, ctx, run, byId.get(run.job_id));
   }
   if (hasMore) {
     const more = pane.createDiv({ cls: 'puls-actions' });
     ui.button(more, { label: 'Pokaż starsze', onClick: () => { st.limit += PAGE; ctx.rerender(); } });
   }
+  // Ciche wpisy to wyjątkowa potrzeba (sprawdzenie, czy rutyna w ogóle rusza), więc
+  // przełącznik jest pod listą, a nie w filtrach.
+  if (ctx.has('runs.quiet') && st.filter === 'all') {
+    const quiet = pane.createDiv({ cls: 'puls-inline puls-quiet-toggle' });
+    ui.toggle(quiet, { on: Boolean(st.showQuiet), label: 'Pokaż ciche', onChange: (v) => { st.showQuiet = v; ctx.rerender(); } });
+    quiet.createSpan({ cls: 'puls-muted', text: 'Pokaż też przebiegi bez niczego nowego' });
+  }
+}
+
+function renderRun(list, ctx, run, job) {
+  const st = ctx.state;
+  const jobName = job ? job.name : `#${run.job_id}`;
+  const item = renderRunItem(list, run, ctx, {
+    job: job || { name: jobName },
+    jobName,
+    expanded: st.expanded.has(run.id),
+    onToggle: () => {
+      if (st.expanded.has(run.id)) st.expanded.delete(run.id); else st.expanded.add(run.id);
+      ctx.rerender();
+    },
+  });
+  if (run.id !== st.scrollToRun) return;
+  st.scrollToRun = null;
+  ctx.onMounted(() => item.scrollIntoView({ block: 'center' }));
 }
 
 module.exports = { renderHistory, STATE_FILTERS };

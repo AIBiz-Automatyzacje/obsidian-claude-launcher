@@ -48,6 +48,9 @@ Terminal otwiera sesje tylko z własnych profili, więc Launcher dopisuje mu pro
 - Klient zwraca błąd jako `{ ok: false, kind, message }` zamiast rzucać; ekran ma go pokazać.
 - Funkcję spoza zestawu bazowego pokazuj dopiero po `ctx.has('<nazwa>')`. Nazwy definiuje `lib/capabilities.js` w `claude-cron`; Puls 1.x ich nie zwraca i dostaje `BASE_CAPABILITIES`.
 - Układ zależy od szerokości karty, nie okna: poniżej 620 px kompaktowy, od 900 px szeroki. Progi w `layout.js` muszą zgadzać się z container queries w `styles.css`.
+- Każda reguła w `styles.css` zaczyna się od `.puls-scope .puls-ui`. Bez tego przegrywa ze stylami przycisków i pól Obsidiana, także po najechaniu. Okna modalne dostają te same dwie klasy.
+- Pomarańczowy tylko dla głównej akcji i aktywnego ekranu; głębię robią warstwy tła, nie ramki. Kolory stanów i rutyn mają osobne wartości dla jasnego motywu.
+- Ikonę i kolor rutyny liczy `routine-look.js`; wybór użytkownika zapisuje Puls w polu `look` (capability `jobs.look`).
 - Ikony Hugeicons importuj pojedynczo w `icons.js`; indeks pakietu dokłada 7 MB do `main.js`. `innerHTML` tylko dla tych stałych SVG, nigdy dla danych z serwera.
 - Użycie pokazujemy w tokenach (K/M/B), bez kwot w dolarach.
 
