@@ -437,8 +437,9 @@
   .puls-scope .puls-ui .puls-run-details { padding-left: 12px; }
 }
 
-/* Boczny pasek Obsidiana (karta ok. 340 px): znikają dodatki, zostają wartości. */
-@container puls-pane (max-width: 340px) {
+/* Boczny pasek Obsidiana (karta ok. 340 px): znikają dodatki, zostają wartości.
+   Próg poniżej 340 px, bo tyle ma lista w szerokim układzie, a ona dodatki mieści. */
+@container puls-pane (max-width: 330px) {
   .puls-scope .puls-ui .puls-active-label,
   .puls-scope .puls-ui .puls-chip-count,
   .puls-scope .puls-ui .puls-seg-btn > .puls-icon,
