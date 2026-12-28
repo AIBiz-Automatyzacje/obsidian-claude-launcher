@@ -1,8 +1,7 @@
 'use strict';
 
 // Karta Pulsa w Obsidianie: pasek ikon bez podpisów (podpowiedź po najechaniu), nagłówek
-// z przełącznikiem serwera i stanem, treść ekranu. Makiety: Figma, strona v3 (680 px) i
-// sekcja „Układ kompaktowy 460”.
+// z przełącznikiem serwera i stanem, treść ekranu. Makiety: Figma, strona „v4 — propozycja”.
 
 const { ItemView, Menu, Modal, Setting } = require('obsidian');
 const ui = require('./ui');
@@ -13,6 +12,7 @@ const { swapBody, isEditing } = require('./swap');
 const { addServer, removeServer, LOCAL_ID } = require('./servers');
 const { createPulsApi } = require('./api');
 const { layoutFor } = require('./layout');
+const { plural } = require('./calendar');
 const { renderRoutines } = require('./screens/routines');
 const { renderSchedule } = require('./screens/schedule');
 const { renderUsage } = require('./screens/usage');
@@ -48,6 +48,8 @@ class AddServerModal extends Modal {
 
   onOpen() {
     const { contentEl } = this;
+    this.modalEl.addClass('puls-scope');
+    contentEl.addClass('puls-ui');
     contentEl.createEl('h3', { text: 'Dodaj serwer Pulsa' });
     new Setting(contentEl).setName('Nazwa').addText((t) => t.setValue(this.values.name).onChange((v) => { this.values.name = v; }));
     new Setting(contentEl).setName('Adres').setDesc('Adres Tailscale serwera z portem, np. http://100.64.0.5:7777')
@@ -91,8 +93,8 @@ class PulsView extends ItemView {
   async onOpen() {
     const host = this.containerEl.children[1];
     host.empty();
-    host.addClass('puls-host');
-    this.root = host.createDiv({ cls: 'puls-view' });
+    host.addClass('puls-host', 'puls-scope');
+    this.root = host.createDiv({ cls: 'puls-view puls-ui' });
     this.layout = layoutFor(host.clientWidth);
     // Kompakt ↔ zwykły załatwia CSS; przerysowanie tylko przy przejściu przez próg
     // szerokiego, bo wtedy zmienia się struktura (dwie kolumny).
@@ -115,6 +117,7 @@ class PulsView extends ItemView {
       const isVisible = host.clientWidth > 0 && !host.ownerDocument.hidden;
       if (shouldPoll({ status: this.state.status, sinceLastMs: Date.now() - this.lastCheckAt, isVisible })) this.refresh();
     }, POLL_ACTIVE_MS));
+    this.registerInterval(window.setInterval(() => ui.tickTimers(this.root), 1000));
     await this.refresh();
   }
 
@@ -223,7 +226,7 @@ class PulsView extends ItemView {
     for (const screen of SCREENS) {
       const btn = rail.createEl('button', { cls: 'puls-rail-btn', attr: { 'aria-label': screen.label, 'data-tooltip-position': 'right' } });
       if (screen.id === this.screen) btn.addClass('is-active');
-      ui.icon(btn, screen.icon, 22);
+      ui.icon(btn, screen.icon, 20);
       btn.addEventListener('click', () => this.navigate(screen.id));
     }
   }
@@ -232,7 +235,7 @@ class PulsView extends ItemView {
     const server = this.activeServer();
     const top = main.createDiv({ cls: 'puls-top' });
     const switcher = top.createEl('button', { cls: 'puls-switcher', attr: { 'aria-label': 'Przełącz serwer' } });
-    ui.icon(switcher, server.kind === 'local' ? 'local' : 'server', 16);
+    this.dotEl = switcher.createSpan({ cls: 'puls-dot' });
     switcher.createSpan({ cls: 'puls-switcher-name', text: server.name });
     ui.icon(switcher, 'arrowDown', 14, 'puls-faint');
     switcher.addEventListener('click', (evt) => this.openServerMenu(evt));
@@ -245,12 +248,13 @@ class PulsView extends ItemView {
 
   renderStatus() {
     if (!this.statusEl) return;
-    const { phase } = this.state;
-    this.statusEl.empty();
-    // W kompakcie zostaje sama kropka, tekst idzie do podpowiedzi (Figma K1).
-    this.statusEl.setAttr('aria-label', PHASE_LABEL[phase] || phase);
-    this.statusEl.createSpan({ cls: `puls-dot is-${phase}` });
-    this.statusEl.createSpan({ cls: 'puls-conn-text', text: PHASE_LABEL[phase] || phase });
+    const { phase, status } = this.state;
+    const label = PHASE_LABEL[phase] || phase;
+    this.dotEl.className = `puls-dot is-${phase}`;
+    this.dotEl.setAttr('aria-label', label);
+    // Gdy wszystko działa, kropka wystarcza; tekst mówi tylko o tym, co się dzieje.
+    const running = phase === 'online' && status ? (status.current_runs || []).length : 0;
+    this.statusEl.setText(phase !== 'online' ? label : running ? `${running} ${plural(running, 'przebieg', 'przebiegi', 'przebiegów')} w toku` : '');
   }
 
   render() {

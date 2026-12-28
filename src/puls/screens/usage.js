@@ -1,29 +1,46 @@
 'use strict';
 
-// Ekran Użycie (Figma 3): zakres 7/14/30 dni, kafle, limity konta (gdy Puls je zna —
-// krok 5), tokeny dziennie i tabela rutyn. Same tokeny w K/M/B, bez dolarów.
+// Ekran Użycie (Figma v4, M6): zakres 7/14/30 dni, tokeny z wykresem, limity konta (gdy
+// Puls je zna — krok 5) i rutyny z udziałem w zużyciu. Same tokeny w K/M/B, bez dolarów.
 
 const ui = require('../ui');
 const { formatTokens, formatDuration, modelLabel } = require('../format');
-const { niceMax, dayLabels, rangeLabel, limitRows } = require('../usage-model');
-const { MONTHS_GENITIVE, plural } = require('../calendar');
+const { dayLabels, limitRows, limitTone } = require('../usage-model');
+const { plural } = require('../calendar');
+const { lookFor } = require('../routine-look');
 
 const RANGES = [7, 14, 30];
 
-function tile(row, { label, value, unit }) {
-  const t = ui.card(row, 'puls-tile');
-  t.createDiv({ cls: 'puls-tile-label', text: label });
-  t.createDiv({ cls: 'puls-tile-value', text: value });
-  t.createDiv({ cls: 'puls-tile-unit', text: unit });
+function renderTotals(root, data) {
+  const { totals, days } = data;
+  const card = ui.card(root, 'puls-section-card puls-totals');
+  card.createDiv({ cls: 'puls-muted', text: `Tokeny w ${days} dni` });
+  card.createDiv({ cls: 'puls-total', text: formatTokens(totals.period_tokens) });
+  const row = card.createDiv({ cls: 'puls-total-side' });
+  const side = (label, value) => {
+    const el = row.createDiv({ cls: 'puls-inline' });
+    el.createSpan({ cls: 'puls-muted', text: label });
+    el.createSpan({ cls: 'puls-num', text: value });
+  };
+  side('Dziś', formatTokens(totals.today_tokens));
+  side('Przebiegi', String(totals.runs));
+  side('Średni czas', totals.avg_duration_ms === null ? '–' : formatDuration(totals.avg_duration_ms));
+  renderChart(card, data);
 }
 
-function renderTiles(root, data) {
-  const grid = root.createDiv({ cls: 'puls-tiles' });
-  const { totals, days } = data;
-  tile(grid, { label: 'Dziś', value: formatTokens(totals.today_tokens), unit: 'tokenów' });
-  tile(grid, { label: `${days} dni`, value: formatTokens(totals.period_tokens), unit: 'tokenów' });
-  tile(grid, { label: 'Przebiegi', value: String(totals.runs), unit: `w ostatnich ${days} dniach` });
-  tile(grid, { label: 'Śr. czas', value: totals.avg_duration_ms === null ? '–' : formatDuration(totals.avg_duration_ms), unit: 'na przebieg' });
+function renderChart(card, data) {
+  const totals = data.daily.map((d) => d.input + d.output);
+  const top = Math.max(...totals, 1);
+  const chart = card.createDiv({ cls: 'puls-chart', attr: { role: 'img', 'aria-label': `Tokeny dziennie, najwięcej ${formatTokens(Math.max(...totals))}` } });
+  const labels = dayLabels(data.daily);
+  data.daily.forEach((d, i) => {
+    const isToday = i === data.daily.length - 1;
+    const col = chart.createDiv({ cls: `puls-chart-col${isToday ? ' is-today' : ''}` });
+    // Oś pionową zastępuje podpowiedź przy słupku: dokładna liczba zamiast podziałki.
+    col.setAttr('aria-label', `${d.date}: ${formatTokens(totals[i])} tokenów, ${d.runs} ${plural(d.runs, 'przebieg', 'przebiegi', 'przebiegów')}`);
+    col.createDiv({ cls: 'puls-chart-track' }).createDiv({ cls: 'puls-chart-bar', attr: { style: `height: ${(totals[i] / top) * 100}%` } });
+    col.createDiv({ cls: 'puls-chart-label', text: isToday ? 'dziś' : labels[i] });
+  });
 }
 
 // Okna limitu konta (5 h, tydzień, tydzień per model) z ostatniego przebiegu i ewentualne
@@ -42,52 +59,39 @@ function renderLimits(root, data) {
     const head = row.createDiv({ cls: 'puls-bar' });
     head.createSpan({ text: limit.label });
     head.createDiv({ cls: 'puls-spacer' });
-    head.createSpan({ cls: 'puls-limit-pct', text: limit.percent === null ? '–' : `${limit.percent}%` });
+    const tone = limitTone(limit);
+    head.createSpan({ cls: `puls-num is-${tone}`, text: limit.percent === null ? '–' : `${limit.percent}%` });
     const bar = row.createDiv({ cls: 'puls-limit-bar' });
-    bar.createDiv({ cls: `puls-limit-fill${limit.full ? ' is-full' : ''}`, attr: { style: `width: ${limit.percent || 0}%` } });
+    bar.createDiv({ cls: `puls-limit-fill is-${tone}`, attr: { style: `width: ${limit.percent || 0}%` } });
     if (limit.note) row.createDiv({ cls: 'puls-muted', text: limit.note });
   }
 }
 
-function renderChart(root, data) {
-  const card = ui.card(root, 'puls-section-card');
-  card.createDiv({ cls: 'puls-h3', text: 'Tokeny dziennie' });
-  card.createDiv({ cls: 'puls-muted', text: `${rangeLabel(data.from, data.to, MONTHS_GENITIVE)}, wejście i wyjście razem` });
-  const totals = data.daily.map((d) => d.input + d.output);
-  const top = niceMax(Math.max(...totals));
-  const chart = card.createDiv({ cls: 'puls-chart', attr: { role: 'img', 'aria-label': 'Tokeny dziennie' } });
-  const axis = chart.createDiv({ cls: 'puls-chart-axis' });
-  for (const v of [top, top / 2, 0]) axis.createDiv({ text: v === 0 ? '0' : formatTokens(v) });
-  const bars = chart.createDiv({ cls: 'puls-chart-bars' });
-  const labels = dayLabels(data.daily);
-  data.daily.forEach((d, i) => {
-    const col = bars.createDiv({ cls: 'puls-chart-col' });
-    const track = col.createDiv({ cls: 'puls-chart-track' });
-    const pct = (totals[i] / top) * 100;
-    const bar = track.createDiv({ cls: `puls-chart-bar${i === data.daily.length - 1 ? ' is-today' : ''}`, attr: { style: `height: ${pct}%` } });
-    bar.setAttr('aria-label', `${d.date}: ${formatTokens(totals[i])} tokenów, ${d.runs} ${plural(d.runs, 'przebieg', 'przebiegi', 'przebiegów')}`);
-    col.createDiv({ cls: 'puls-chart-label', text: labels[i] });
-  });
-}
-
 function jobDetail(job) {
-  if (job.job_type === 'script') return 'skrypt, bez tokenów';
-  if (!job.has_tokens) return 'tokeny nieznane (przebiegi sprzed 2.0)';
-  return `${modelLabel(job.model)} · wejście ${formatTokens(job.input)}, wyjście ${formatTokens(job.output)}`;
+  const runs = `${job.runs} ${plural(job.runs, 'przebieg', 'przebiegi', 'przebiegów')}`;
+  if (job.job_type === 'script') return `${runs}, skrypt`;
+  if (!job.has_tokens) return `${runs}, tokeny nieznane`;
+  return `${runs}, ${modelLabel(job.model)}`;
 }
 
-function renderTable(root, data) {
+function renderJobs(root, data, jobs) {
   if (!data.jobs.length) return;
-  const table = ui.card(root, 'puls-table');
-  const head = table.createDiv({ cls: 'puls-table-row is-head' });
-  for (const text of ['Rutyna', 'Przebiegi', 'Razem']) head.createDiv({ text });
+  const byId = new Map(jobs.map((j) => [j.id, j]));
+  const total = (job) => (job.has_tokens ? job.input + job.output : 0);
+  const top = Math.max(...data.jobs.map(total), 1);
+  const card = ui.card(root, 'puls-list');
   for (const job of data.jobs) {
-    const row = table.createDiv({ cls: 'puls-table-row' });
-    const name = row.createDiv({ cls: 'puls-table-name' });
-    name.createDiv({ cls: 'puls-run-title', text: job.name });
-    name.createDiv({ cls: 'puls-run-meta', text: jobDetail(job) });
-    row.createDiv({ cls: 'puls-num', text: String(job.runs) });
-    row.createDiv({ cls: 'puls-num', text: job.has_tokens ? formatTokens(job.input + job.output) : '—' });
+    const look = lookFor(byId.get(job.job_id) || job);
+    const row = card.createDiv({ cls: 'puls-item is-static' });
+    ui.tile(row, look, 's');
+    const text = row.createDiv({ cls: 'puls-item-text' });
+    text.createDiv({ cls: 'puls-item-name', text: job.name });
+    text.createDiv({ cls: 'puls-item-sub', text: jobDetail(job) });
+    if (job.has_tokens) {
+      row.setAttr('aria-label', `Wejście ${formatTokens(job.input)}, wyjście ${formatTokens(job.output)}`);
+      row.createDiv({ cls: 'puls-share' }).createDiv({ cls: `puls-share-fill is-${look.color}`, attr: { style: `width: ${(total(job) / top) * 100}%` } });
+    }
+    row.createDiv({ cls: 'puls-num puls-share-value', text: job.has_tokens ? formatTokens(total(job)) : '—' });
   }
 }
 
@@ -98,19 +102,17 @@ async function renderUsage(root, ctx) {
     return;
   }
   const days = ctx.state.days || 14;
-  const chips = pane.createDiv({ cls: 'puls-chips' });
-  for (const n of RANGES) ui.chip(chips, { label: `${n} dni`, active: n === days, onClick: () => { ctx.state.days = n; ctx.rerender(); } });
+  ui.segmented(pane, { options: RANGES.map((n) => ({ value: n, label: `${n} dni` })), value: days, onChange: (n) => { ctx.state.days = n; ctx.rerender(); } });
 
-  const res = await ctx.api.usage(days);
+  const [res, jobsRes] = await Promise.all([ctx.api.usage(days), ctx.api.jobs()]);
   if (!ctx.isCurrent()) return;
   if (!res.ok) {
     pane.createDiv({ cls: 'puls-form-error', text: `Nie pobrałem użycia: ${res.message}` });
     return;
   }
-  renderTiles(pane, res.data);
+  renderTotals(pane, res.data);
   renderLimits(pane, res.data);
-  renderChart(pane, res.data);
-  renderTable(pane, res.data);
+  renderJobs(pane, res.data, jobsRes.ok ? jobsRes.data : []);
   pane.createDiv({ cls: 'puls-hint', text: 'Wejście to tokeny, które model czyta (razem z pamięcią podręczną), a wyjście to tokeny, które pisze. Przy subskrypcji liczą się do limitów konta, nie do rachunku.' });
 }
 

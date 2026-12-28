@@ -10,12 +10,12 @@ const job = {
 };
 
 test('rutyna z API → formularz → to samo ciało (bez zmian przy zapisie bez edycji)', () => {
-  const out = f.formToPayload(f.jobToForm(job));
+  const out = f.formToPayload(f.jobToForm({ ...job, look: 'mail:teal' }));
   assert.equal(out.ok, true);
   assert.deepEqual(out.payload, {
     name: 'Skrzynka', enabled: 1, job_type: 'claude', cron_expr: '30 8 * * 1-5', run_on_wake: 1,
     max_retries: 2, discord_notify: 0, telegram_notify: 1, skill_name: 'inbox', arguments: 'sprawdź',
-    notify_mode: 'always', model: '', limit_policy: 'wait', check_script: '', allowed_tools: '',
+    notify_mode: 'always', model: '', limit_policy: 'wait', check_script: '', allowed_tools: '', look: 'mail:teal',
   });
 });
 

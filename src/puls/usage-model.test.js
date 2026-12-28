@@ -3,31 +3,13 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fc = require('fast-check');
-const { niceMax, dayLabels, rangeLabel, limitRows } = require('./usage-model');
-const { MONTHS_GENITIVE } = require('./calendar');
-
-test('niceMax: okrągłe wartości osi', () => {
-  assert.deepEqual([0, 7, 1_200_000, 2_000_000, 2_000_001, 13.5].map(niceMax), [1, 10, 2_000_000, 2_000_000, 5_000_000, 20]);
-});
-
-test('niceMax [Własność]: ≥ max i mniej niż 5 × max (wykres nie jest płaski)', async () => {
-  await fc.assert(fc.property(fc.double({ min: 1, max: 1e12, noNaN: true }), (max) => {
-    const nice = niceMax(max);
-    assert.ok(nice >= max);
-    assert.ok(nice < 5 * max + 1e-9);
-  }));
-});
+const { dayLabels, limitRows, limitTone } = require('./usage-model');
 
 test('dayLabels: 14 dni podpisane wszystkie, 30 co piąty i dziś', () => {
   const days = (n) => Array.from({ length: n }, (_, i) => ({ date: `2026-12-${String(i + 1).padStart(2, '0')}` }));
   assert.deepEqual(dayLabels(days(3)), ['1', '2', '3']);
   const thirty = dayLabels(days(30));
   assert.deepEqual(thirty.filter(Boolean), ['1', '6', '11', '16', '21', '26', '30']);
-});
-
-test('rangeLabel: jeden miesiąc i przełom', () => {
-  assert.equal(rangeLabel('2026-12-07', '2026-12-20', MONTHS_GENITIVE), '7–20 grudnia');
-  assert.equal(rangeLabel('2026-11-25', '2026-12-08', MONTHS_GENITIVE), '25 listopada – 8 grudnia');
 });
 
 test('limitRows: kolejność okien, procent nieznany, pełne okno, wstrzymanie', () => {
@@ -68,4 +50,11 @@ test('limitRows [Własność]: procent zawsze null albo całkowity 0–100', asy
     assert.equal(rows.length, windows.length);
     for (const r of rows) assert.ok(r.percent === null || (Number.isInteger(r.percent) && r.percent >= 0 && r.percent <= 100));
   }));
+});
+
+test('limitTone: czerwony przy zatrzymanym koncie, bursztynowy od 75%', () => {
+  assert.equal(limitTone({ percent: 40, full: true }), 'danger');
+  assert.equal(limitTone({ percent: 75, full: false }), 'attention');
+  assert.equal(limitTone({ percent: 74, full: false }), 'calm');
+  assert.equal(limitTone({ percent: null, full: false }), 'calm');
 });

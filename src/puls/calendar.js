@@ -52,4 +52,16 @@ function plural(n, one, few, many) {
   return many;
 }
 
-module.exports = { monthGrid, monthLabel, longDayLabel, dayKey, parseDayKey, plural, WEEK_HEADER, MONTHS_GENITIVE };
+// Plan dnia po rutynach: rutyna co 15 minut to jeden wiersz „od 8:30”, a nie kilkadziesiąt.
+// Wejście posortowane po czasie, więc `at` grupy to jej pierwszy termin.
+function groupPlanned(planned) {
+  const byJob = new Map();
+  for (const item of planned) {
+    const known = byJob.get(item.job_id);
+    if (known) known.count += 1;
+    else byJob.set(item.job_id, { ...item, count: 1 });
+  }
+  return [...byJob.values()];
+}
+
+module.exports = { groupPlanned, monthGrid, monthLabel, longDayLabel, dayKey, parseDayKey, plural, WEEK_HEADER, MONTHS_GENITIVE };

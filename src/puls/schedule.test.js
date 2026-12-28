@@ -69,3 +69,13 @@ test('domyślna polityka zaległych: częstsze niż co godzinę pomijają', () =
   assert.equal(s.defaultRunOnWake('5 * * * *'), true);
   assert.equal(s.defaultRunOnWake('30 8 * * *'), true);
 });
+
+test('withFrequency: zachowuje godzinę, dni robocze i zapis cron', () => {
+  const weekdays = { kind: 'weekdays', time: '7:15' };
+  assert.deepEqual(s.withFrequency(weekdays, 'weekly'), { kind: 'weekly', days: [1, 2, 3, 4, 5], time: '7:15' });
+  assert.deepEqual(s.withFrequency(weekdays, 'daily'), { kind: 'daily', time: '7:15' });
+  assert.deepEqual(s.withFrequency(weekdays, 'custom'), { kind: 'custom', cron: '15 7 * * 1-5' });
+  assert.equal(s.withFrequency(weekdays, 'weekdays'), weekdays);
+  // Z każdej częstotliwości wybranej z listy wychodzi poprawny cron.
+  for (const kind of s.FREQUENCIES) assert.ok(s.buildCron(s.withFrequency(weekdays, kind)), kind);
+});

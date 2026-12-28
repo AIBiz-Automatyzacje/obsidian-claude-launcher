@@ -29,6 +29,16 @@ function formatDuration(ms) {
   return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
+// Licznik trwającego przebiegu: „4:12”, powyżej godziny „1:04:12”. Zegar serwera może
+// lekko wyprzedzać nasz, więc ujemny czas to zero.
+function formatClock(ms) {
+  const s = Math.max(0, Math.floor(Number(ms) / 1000) || 0);
+  const two = (n) => String(n).padStart(2, '0');
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+}
+
 // Puls zapisuje czasy jako „YYYY-MM-DD HH:MM:SS” w UTC (datetime('now') SQLite) albo ISO.
 function parsePulsDate(value) {
   if (!value) return null;
@@ -51,13 +61,21 @@ function formatRelative(value, now = new Date()) {
 
 const WEEKDAY = ['nd', 'pon', 'wt', 'śr', 'czw', 'pt', 'sob'];
 
-// „pt 18.12, 8:30” jak w makietach; dzisiejsze jako „dziś, 13:30”. Czas lokalny.
+function formatTime(value) {
+  const d = value instanceof Date ? value : parsePulsDate(value);
+  return d ? `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` : '–';
+}
+
+// „pt 18.12, 8:30” jak w makietach; najbliższe dni słowem: „dziś, 13:30”, „jutro, 8:30”.
+// Czas lokalny.
 function formatShortDate(value, now = new Date()) {
   const d = value instanceof Date ? value : parsePulsDate(value);
   if (!d) return '–';
-  const time = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
-  const sameDay = d.toDateString() === now.toDateString();
-  if (sameDay) return `dziś, ${time}`;
+  const time = formatTime(d);
+  const isDay = (shift) => d.toDateString() === new Date(now.getFullYear(), now.getMonth(), now.getDate() + shift).toDateString();
+  if (isDay(0)) return `dziś, ${time}`;
+  if (isDay(1)) return `jutro, ${time}`;
+  if (isDay(-1)) return `wczoraj, ${time}`;
   return `${WEEKDAY[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}, ${time}`;
 }
 
@@ -96,4 +114,4 @@ function resultText(stdout) {
   return result !== null ? result : String(stdout).trim();
 }
 
-module.exports = { formatTokens, formatDuration, parsePulsDate, formatRelative, formatShortDate, modelLabel, runTokens, resultText };
+module.exports = { formatTokens, formatDuration, formatClock, formatTime, parsePulsDate, formatRelative, formatShortDate, modelLabel, runTokens, resultText };

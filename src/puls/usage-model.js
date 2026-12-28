@@ -1,20 +1,8 @@
 'use strict';
 
-// Liczby ekranu Użycie (Figma 3): skala osi wykresu, etykiety dni i limity konta. Czyste funkcje.
+// Liczby ekranu Użycie (Figma v4, M6): etykiety dni i limity konta. Czyste funkcje.
 
 const { parsePulsDate, formatShortDate } = require('./format');
-
-// Najmniejsza „okrągła” wartość ≥ max (1, 2, 5 × 10^n), żeby oś miała czytelne podziałki
-// (2 M, 1 M, 0 jak w makiecie). Pusty wykres dostaje skalę 1, nie 0 (dzielenie przez 0).
-function niceMax(max) {
-  const v = Number(max);
-  if (!Number.isFinite(v) || v <= 0) return 1;
-  const exp = 10 ** Math.floor(Math.log10(v));
-  for (const step of [1, 2, 5, 10]) {
-    if (step * exp >= v) return step * exp;
-  }
-  return 10 * exp;
-}
 
 // Co który dzień podpisać: przy 30 słupkach podpis pod każdym się nie mieści.
 function labelEvery(count) {
@@ -32,14 +20,6 @@ function dayLabels(daily) {
   });
 }
 
-// „7–20 grudnia”, „25 listopada – 8 grudnia” — podpis wykresu.
-function rangeLabel(from, to, monthsGenitive) {
-  const [, fm, fd] = from.split('-').map(Number);
-  const [, tm, td] = to.split('-').map(Number);
-  if (fm === tm) return `${fd}–${td} ${monthsGenitive[tm - 1]}`;
-  return `${fd} ${monthsGenitive[fm - 1]} – ${td} ${monthsGenitive[tm - 1]}`;
-}
-
 // Okna limitu konta z Pulsa (rate_limit_event CLI). Nieznany typ zostaje nazwą techniczną,
 // żeby nowe okno od Anthropic było widać od razu, a nie znikało.
 const WINDOW_LABELS = {
@@ -52,6 +32,14 @@ const WINDOW_ORDER = Object.keys(WINDOW_LABELS);
 
 function windowLabel(type) {
   return WINDOW_LABELS[type] || String(type);
+}
+
+// Kolor paska: czerwony, gdy konto stoi, bursztynowy, gdy zbliża się do limitu.
+const WARN_PERCENT = 75;
+
+function limitTone({ percent, full }) {
+  if (full) return 'danger';
+  return percent !== null && percent >= WARN_PERCENT ? 'attention' : 'calm';
 }
 
 function resetNote(resetsAt, now) {
@@ -85,4 +73,4 @@ function limitRows(limits, hold, now = new Date()) {
   };
 }
 
-module.exports = { niceMax, labelEvery, dayLabels, rangeLabel, windowLabel, limitRows };
+module.exports = { labelEvery, dayLabels, windowLabel, limitRows, limitTone };

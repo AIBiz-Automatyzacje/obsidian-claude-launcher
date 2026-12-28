@@ -1,18 +1,19 @@
 'use strict';
 
-// Ekran Rutyny: lista (makieta 1a), pusty stan (8a) i szczegóły = edycja (1b, 10a, 10b).
+// Ekran Rutyny (Figma v4): lista (M1), szczegóły = edycja (M2, M3, M9), szeroki układ (M4).
 // Nowa rutyna to ten sam ekran szczegółów z pustymi polami. Pola, których starszy Puls
 // nie obsługuje (model, polityka limitu, powiadomienia, skrypt sprawdzający), pokazujemy
 // tylko, gdy /api/status zgłasza odpowiednią możliwość.
 
 const { Modal, Notice } = require('obsidian');
 const ui = require('../ui');
-const { describeCron, buildCron, DAY_SHORT, WEEK_ORDER, INTERVAL_MINUTES, defaultRunOnWake } = require('../schedule');
+const { describeCron, buildCron, DAY_SHORT, WEEK_ORDER, INTERVAL_MINUTES, defaultRunOnWake, frequencyLabel, withFrequency, FREQUENCIES } = require('../schedule');
 const { emptyForm, jobToForm, formToPayload, defaultNotifyMode, modelOptions } = require('../routine-form');
 const { describeStatus } = require('../run-status');
 const { DECIDE_RUNS, latestByJob, decisionsFor, renderDecide } = require('../decide');
-const { formatShortDate, parsePulsDate } = require('../format');
-const { runTitle, runMeta } = require('../run-text');
+const { formatShortDate } = require('../format');
+const { runTitle } = require('../run-text');
+const { COLORS, COLOR_LABEL, KINDS, lookFor, formatLook } = require('../routine-look');
 
 const TRIGGER_LABEL = {
   scheduled: 'Z harmonogramu',
@@ -23,15 +24,16 @@ const TRIGGER_LABEL = {
   resume: 'Dokończony po starcie',
 };
 
-function scheduleLine(job) {
-  if (!job.cron_expr && job.webhook_token) return 'Na sygnał (webhook)';
-  const text = describeCron(job.cron_expr);
-  return job.enabled ? text : `Wyłączona. Wcześniej: ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+// Prawa strona pierwszej linii wiersza: kiedy rutyna ruszy.
+function whenLabel(job) {
+  if (!job.enabled) return 'wyłączona';
+  if (job.next_run) return formatShortDate(job.next_run);
+  return job.webhook_token ? 'na sygnał' : 'ręcznie';
 }
 
 function skillLabel(job) {
-  if (job.job_type === 'script') return 'skrypt';
-  return job.skill_name ? `/${job.skill_name}` : 'instrukcja';
+  if (job.job_type === 'script') return job.command || 'skrypt';
+  return job.skill_name ? `/${job.skill_name}` : 'własna instrukcja';
 }
 
 class ConfirmModal extends Modal {
@@ -41,6 +43,8 @@ class ConfirmModal extends Modal {
   }
 
   onOpen() {
+    this.modalEl.addClass('puls-scope');
+    this.contentEl.addClass('puls-ui');
     this.titleEl.setText(this.title);
     this.contentEl.createDiv({ cls: 'puls-muted', text: this.body });
     const row = this.contentEl.createDiv({ cls: 'puls-actions' });
@@ -71,6 +75,8 @@ async function renderList(root, ctx, { selectedId = null, isWide = false } = {})
   }
 
   renderDecide(root, decisionsFor(jobs, recent), {
+    isOpen: Boolean(ctx.state.decideOpen),
+    onToggle: () => { ctx.state.decideOpen = !ctx.state.decideOpen; ctx.rerender(); },
     onOpen: (job) => ctx.navigate('routines', { jobId: job.id }),
   });
 
@@ -79,45 +85,49 @@ async function renderList(root, ctx, { selectedId = null, isWide = false } = {})
   const bar = root.createDiv({ cls: 'puls-bar' });
   const chips = bar.createDiv({ cls: 'puls-chips' });
   for (const [value, label] of [['all', 'Wszystkie'], ['on', 'Aktywne'], ['off', 'Wyłączone']]) {
-    ui.chip(chips, { label: `${label} ${counts[value]}`, active: filter === value, onClick: () => { ctx.state.filter = value; ctx.rerender(); } });
+    ui.chip(chips, { label, count: counts[value], active: filter === value, onClick: () => { ctx.state.filter = value; ctx.rerender(); } });
   }
   bar.createDiv({ cls: 'puls-spacer' });
-  // W szerokim lista ma 360 px — „Nowa” to sam plus z podpowiedzią (Figma S1).
-  ui.button(bar, { label: 'Nowa rutyna', shortLabel: isWide ? '' : 'Nowa', iconName: 'plus', variant: 'primary', onClick: () => ctx.navigate('routines', { jobId: 'new' }) });
+  // W szerokim lista jest wąska, a pomarańczowy jest już „Zapisz” — „Nowa” to szary plus (M4).
+  ui.button(bar, { label: 'Nowa rutyna', shortLabel: isWide ? '' : 'Nowa', iconName: 'plus', variant: isWide ? 'secondary' : 'primary', onClick: () => ctx.navigate('routines', { jobId: 'new' }) });
 
-  const list = ui.card(root, 'puls-list');
   const visible = jobs.filter((j) => filter === 'all' || (filter === 'on' ? j.enabled : !j.enabled));
-  for (const job of visible) {
-    const row = list.createDiv({ cls: `puls-routine-row${job.enabled ? '' : ' is-disabled'}${String(job.id) === String(selectedId) ? ' is-selected' : ''}` });
-    ui.activate(row, () => ctx.navigate('routines', { jobId: job.id }));
-
-    const text = row.createDiv({ cls: 'puls-routine-text' });
-    const l1 = text.createDiv({ cls: 'puls-routine-l1' });
-    l1.createSpan({ cls: 'puls-routine-name', text: job.name });
-    l1.createSpan({ cls: 'puls-mono-small', text: skillLabel(job) });
-    text.createDiv({ cls: 'puls-routine-l2', text: scheduleLine(job) });
-    const r = lastRun.get(job.id);
-    const l3 = text.createDiv({ cls: 'puls-routine-l3' });
-    if (r) {
-      const d = describeStatus(r.status);
-      ui.icon(l3, d.icon, 15, `is-${d.tone}`);
-      l3.createSpan({ cls: `puls-routine-result is-${d.tone}`, text: d.label });
-      l3.createSpan({ cls: 'puls-routine-date', text: r.status === 'running' ? `od ${formatShortDate(r.started_at).replace('dziś, ', '')}` : formatShortDate(r.started_at || r.finished_at) });
-    } else {
-      l3.createSpan({ cls: 'puls-routine-date', text: job.next_run ? `Pierwszy przebieg: ${formatShortDate(job.next_run)}` : 'Jeszcze nie działała' });
-    }
-
-    ui.toggle(row, {
-      on: Boolean(job.enabled),
-      label: job.enabled ? 'Wyłącz rutynę' : 'Włącz rutynę',
-      onChange: async () => {
-        const res = await ctx.api.toggleJob(job.id);
-        if (!res.ok) new Notice(`Nie przełączyłem rutyny: ${res.message}`);
-        ctx.rerender();
-      },
-    });
-    if (!isWide) ui.icon(row, 'arrowRight', 16, 'puls-faint');
+  if (!visible.length) {
+    root.createDiv({ cls: 'puls-muted puls-pane-placeholder', text: filter === 'on' ? 'Żadna rutyna nie jest aktywna.' : 'Wszystkie rutyny są aktywne.' });
+    return;
   }
+  const list = ui.card(root, 'puls-list');
+  for (const job of visible) renderRoutineRow(list, ctx, job, lastRun.get(job.id), { isSelected: String(job.id) === String(selectedId) });
+}
+
+function renderRoutineRow(list, ctx, job, run, { isSelected }) {
+  const row = list.createDiv({ cls: `puls-item is-routine${job.enabled ? '' : ' is-disabled'}${isSelected ? ' is-selected' : ''}` });
+  ui.activate(row, () => ctx.navigate('routines', { jobId: job.id }));
+  ui.tile(row, lookFor(job));
+  const isRunning = Boolean(run && run.status === 'running');
+  const text = row.createDiv({ cls: 'puls-item-text' });
+  const l1 = text.createDiv({ cls: 'puls-item-line' });
+  l1.createDiv({ cls: 'puls-item-name', text: job.name });
+  if (isRunning) ui.timer(l1, run.started_at);
+  else l1.createDiv({ cls: 'puls-item-when', text: whenLabel(job) });
+  const l2 = text.createDiv({ cls: 'puls-item-result' });
+  if (run) {
+    const { tone } = describeStatus(run.status);
+    ui.runIcon(l2, run.status, 14);
+    l2.createSpan({ cls: `is-${isRunning ? 'running' : tone}`, text: runTitle(run) });
+  } else {
+    l2.createSpan({ text: 'Jeszcze nie działała' });
+  }
+
+  ui.toggle(row, {
+    on: Boolean(job.enabled),
+    label: job.enabled ? 'Wyłącz rutynę' : 'Włącz rutynę',
+    onChange: async () => {
+      const res = await ctx.api.toggleJob(job.id);
+      if (!res.ok) new Notice(`Nie przełączyłem rutyny: ${res.message}`);
+      ctx.rerender();
+    },
+  });
 }
 
 function renderEmpty(root, ctx) {
@@ -167,14 +177,14 @@ function createValidation(ctx, form) {
 }
 
 function renderDetailHead(root, ctx, { form, job, isNew, isWide, validation }) {
-  const head = root.createDiv({ cls: 'puls-bar puls-detail-head' });
+  const head = root.createDiv({ cls: 'puls-bar' });
   if (!isWide) {
     ui.button(head, { label: 'Rutyny', iconName: 'arrowLeft', variant: 'quiet', onClick: () => { ctx.state.form = null; ctx.navigate('routines'); } });
   }
   head.createDiv({ cls: 'puls-spacer' });
   if (!isNew) {
     const active = head.createDiv({ cls: 'puls-inline' });
-    active.createSpan({ cls: 'puls-label-inline', text: 'Aktywna' });
+    active.createSpan({ cls: 'puls-muted puls-active-label', text: 'Aktywna' });
     ui.toggle(active, { on: form.enabled, label: 'Aktywna', onChange: (v) => { form.enabled = v; ctx.rerender(); } });
   }
   const test = ui.button(head, {
@@ -208,102 +218,132 @@ function renderDetailHead(root, ctx, { form, job, isNew, isWide, validation }) {
 }
 
 function resetForm(ctx) {
+  ctx.state.pop = null;
   ctx.state.form = null;
   ctx.state.touched = new Set();
   ctx.state.submitted = false;
   ctx.state.customCron = false;
 }
 
-function renderWhat(root, ctx, { form, skillsRes, validation }) {
-  if (form.type === 'script') {
-    const cmd = ui.field(root, { label: 'Komenda', hint: 'Skrypt działa bez Claude, więc nie zużywa tokenów.' });
-    ui.textInput(cmd, { value: form.command, mono: true, placeholder: 'scripts/backup-vault.mjs', onInput: (v) => { form.command = v; validation.refresh(); }, onBlur: validation.blur('command') });
-    validation.slot('command', cmd);
-    return;
+// Tytuł z kafelkiem (M2). Klik w kafelek otwiera wybór ikony i koloru (M9), o ile Puls
+// umie je zapisać; bez tego kafelek jest tylko obrazkiem.
+function renderTitle(root, ctx, { form, job, isNew, validation }) {
+  const head = root.createDiv({ cls: 'puls-title' });
+  const asJob = { name: form.name, skill_name: form.skill, command: form.command, job_type: form.type, look: form.look };
+  const look = lookFor(asJob);
+  if (ctx.has('jobs.look')) {
+    const btn = head.createEl('button', { cls: 'puls-title-tile', attr: { 'aria-label': 'Zmień ikonę i kolor' } });
+    ui.tile(btn, look, 'l');
+    ui.popTrigger(btn, ctx, 'look');
+  } else {
+    ui.tile(head, look, 'l');
   }
-  // Bez pola Model (starszy Puls) Skill zajmuje całą szerokość — siatka auto-fit.
-  const cols = root.createDiv({ cls: 'puls-cols' });
-  const skillBody = ui.field(cols, { label: 'Skill' });
+  const text = head.createDiv({ cls: 'puls-item-text' });
+  text.createDiv({ cls: 'puls-h1', text: isNew ? 'Nowa rutyna' : job.name });
+  if (!isNew) text.createDiv({ cls: 'puls-mono-small', text: skillLabel(job) });
+  if (!isNew) validation.unsavedHint(head.createDiv({ cls: 'puls-muted puls-unsaved', text: 'Niezapisane zmiany' }));
+  if (ctx.state.pop !== 'look') return;
+
+  const pop = ui.popover(head, ctx, { cls: 'is-look' });
+  const pick = (next) => { form.look = formatLook({ ...look, ...next }); ctx.rerender(); };
+  const colors = pop.createDiv({ cls: 'puls-look-colors' });
+  for (const color of COLORS) {
+    const dot = colors.createEl('button', { cls: `puls-look-color is-${color}`, attr: { 'aria-label': COLOR_LABEL[color], 'aria-pressed': String(color === look.color) } });
+    dot.addEventListener('click', () => pick({ color }));
+  }
+  const icons = pop.createDiv({ cls: 'puls-look-icons' });
+  for (const kind of KINDS) {
+    const isActive = kind.icon === look.icon;
+    const btn = icons.createEl('button', { cls: `puls-look-icon${isActive ? ` is-${look.color}` : ''}`, attr: { 'aria-label': kind.label, 'aria-pressed': String(isActive) } });
+    ui.icon(btn, `look-${kind.icon}`, 20);
+    btn.addEventListener('click', () => pick({ icon: kind.icon }));
+  }
+  if (form.look) ui.button(pop, { label: 'Dobierz automatycznie', variant: 'quiet', onClick: () => { form.look = ''; ctx.rerender(); } });
+}
+
+function renderNameField(root, form, validation) {
+  const body = ui.field(root, { label: 'Nazwa', cls: 'is-section' });
+  ui.textInput(body, { value: form.name, placeholder: 'np. Przegląd skrzynki', onInput: (v) => { form.name = v; validation.refresh(); }, onBlur: validation.blur('name') });
+  validation.slot('name', body);
+}
+
+function renderWhat(root, form, validation) {
+  const isScript = form.type === 'script';
+  const [label, name] = isScript ? ['Komenda', 'command'] : ['Instrukcja', 'instructions'];
+  const body = ui.field(root, {
+    label, cls: 'is-section',
+    hint: isScript ? 'Skrypt działa bez Claude, więc nie zużywa tokenów.' : '',
+  });
+  const onInput = (v) => { form[name] = v; validation.refresh(); };
+  if (isScript) ui.textInput(body, { value: form.command, mono: true, placeholder: 'scripts/backup-vault.mjs', onInput, onBlur: validation.blur(name) });
+  else ui.textArea(body, { value: form.instructions, rows: 4, placeholder: 'Napisz, co ma zrobić i jak ma wyglądać wynik.', onInput, onBlur: validation.blur(name) });
+  validation.slot(name, body);
+}
+
+function skillOptions(form, skillsRes) {
   const skills = skillsRes.ok ? skillsRes.data : [];
-  const options = [{ value: '', label: '— bez skilla, tylko instrukcja —' },
-    ...skills.map((s) => ({ value: s.dir_name, label: `/${s.dir_name}` }))];
+  const options = [{ value: '', label: 'Brak, tylko instrukcja' }, ...skills.map((s) => ({ value: s.dir_name, label: `/${s.dir_name}` }))];
   if (form.skill && !skills.some((s) => s.dir_name === form.skill)) options.push({ value: form.skill, label: `/${form.skill} (nie znaleziono)` });
-  ui.select(skillBody, { options, value: form.skill, mono: true, onChange: (v) => { form.skill = v; validation.refresh(); } });
-  if (ctx.has('jobs.model')) {
-    const modelBody = ui.field(cols, { label: 'Model' });
-    ui.select(modelBody, { options: modelOptions(form.model), value: form.model || '', onChange: (v) => { form.model = v; validation.refresh(); } });
-  }
-
-  const instr = ui.field(root, {
-    label: 'Instrukcja',
-    hint: 'Napisz, co ma zrobić i jak ma wyglądać wynik. Bez skilla instrukcja jest całym zadaniem.',
-  });
-  ui.textArea(instr, { value: form.instructions, rows: 4, onInput: (v) => { form.instructions = v; validation.refresh(); }, onBlur: validation.blur('instructions') });
-  validation.slot('instructions', instr);
+  return options;
 }
 
-// Dozwolone narzędzia (Figma 10c). Przy sygnale treść przychodzi z zewnątrz, stąd podpowiedź.
-function renderAllowedTools(root, ctx, { form, validation }) {
-  if (form.type === 'script' || !ctx.has('jobs.allowed-tools')) return;
-  const isLimited = typeof form.allowedTools === 'string';
-  const hint = ctx.state.tab === 'signal'
-    ? 'Treść sygnału przysyła ktoś z zewnątrz, więc daj rutynie tylko to, czego potrzebuje.'
-    : isLimited ? 'Rutyna nie użyje niczego spoza listy. Po zmianie uruchom test.' : '';
-  const body = ui.field(root, { label: 'Dozwolone narzędzia', hint });
-  ui.chipGroup(body, {
-    options: [{ value: false, label: 'Wszystkie' }, { value: true, label: 'Tylko wybrane' }],
-    value: isLimited,
-    onChange: (v) => { form.allowedTools = v ? form.allowedTools || '' : null; ctx.rerender(); },
-  });
-  if (!isLimited) return;
-  ui.textInput(body, { value: form.allowedTools, mono: true, placeholder: 'Read, Edit, Bash(git *)', onInput: (v) => { form.allowedTools = v; validation.refresh(); }, onBlur: validation.blur('allowedTools') });
-  validation.slot('allowedTools', body);
-}
+// Ustawienia rutyny jako wiersze etykieta–wartość (M2). Wiersz pokazujemy tylko, gdy ta
+// instancja Pulsa zna pole.
+function renderOptions(root, ctx, { form, skillsRes, isNew, validation }) {
+  const card = ui.card(root, 'puls-rows');
+  const isScript = form.type === 'script';
+  const change = (key, map = (v) => v) => (v) => { form[key] = map(v); ctx.rerender(); };
+  const pickRow = (row, { options, value, onChange, mono }) => ui.select(ui.row(card, row), { options, value, mono, cls: 'is-inline', ariaLabel: row.label, onChange });
+  const inputRow = (key, row, { placeholder, mono = true }) => {
+    const body = ui.row(card, row);
+    const el = ui.textInput(body, { value: form[key], mono, placeholder, onInput: (v) => { form[key] = v; validation.refresh(); }, onBlur: validation.blur(key) });
+    el.setAttr('aria-label', row.label);
+    validation.slot(key, body);
+  };
 
-function renderPolicies(root, ctx, { form, validation }) {
-  // Polityki: limit konta (krok 5) i wyłączony komputer (run_on_wake, jest od 1.x).
-  const policies = root.createDiv({ cls: 'puls-cols' });
-  if (form.type !== 'script' && ctx.has('jobs.limit-policy')) {
-    const lim = ui.field(policies, { label: 'Gdy konto osiągnie limit' });
-    ui.chipGroup(lim, { options: [{ value: 'wait', label: 'Zaczekaj do resetu i wznów' }, { value: 'skip', label: 'Pomiń' }], value: form.limitPolicy || 'wait', onChange: (v) => { form.limitPolicy = v; ctx.rerender(); } });
+  if (!isNew) inputRow('name', { label: 'Nazwa' }, { placeholder: 'np. Przegląd skrzynki', mono: false });
+  pickRow({ label: 'Co uruchomić' }, { options: [{ value: 'claude', label: 'Claude' }, { value: 'script', label: 'Skrypt' }], value: form.type, onChange: change('type') });
+  if (!isScript) {
+    pickRow({ label: 'Skill' }, { options: skillOptions(form, skillsRes), value: form.skill, mono: Boolean(form.skill), onChange: change('skill') });
+    if (ctx.has('jobs.model')) pickRow({ label: 'Model' }, { options: modelOptions(form.model), value: form.model || '', onChange: change('model') });
+    if (ctx.has('jobs.allowed-tools')) {
+      const isLimited = typeof form.allowedTools === 'string';
+      // Przy sygnale treść przychodzi z zewnątrz, stąd ostrzeżenie widoczne od razu.
+      const note = ctx.state.tab === 'signal' ? 'Treść sygnału przysyła ktoś z zewnątrz, więc daj rutynie tylko to, czego potrzebuje.' : '';
+      pickRow({ label: 'Dozwolone narzędzia', note }, { options: [{ value: 'all', label: 'Wszystkie' }, { value: 'some', label: 'Tylko wybrane' }], value: isLimited ? 'some' : 'all', onChange: change('allowedTools', (v) => (v === 'some' ? form.allowedTools || '' : null)) });
+      if (isLimited) inputRow('allowedTools', { label: 'Lista narzędzi', hint: 'Rutyna nie użyje niczego spoza listy. Po zmianie uruchom test.' }, { placeholder: 'Read, Edit, Bash(git *)' });
+    }
+    if (ctx.has('jobs.limit-policy')) {
+      pickRow({ label: 'Po osiągnięciu limitu', hint: 'Co zrobić, gdy konto Claude wyczerpie limit.' }, { options: [{ value: 'wait', label: 'Zaczekaj i wznów' }, { value: 'skip', label: 'Pomiń' }], value: form.limitPolicy || 'wait', onChange: change('limitPolicy') });
+    }
   }
-  if (ctx.has('jobs.notify-mode')) renderNotify(policies, ctx, form);
+  if (ctx.has('jobs.notify-mode')) renderNotify(card, ctx, form, pickRow);
   if (ctx.state.tab !== 'schedule') return;
-  if (form.type !== 'script' && ctx.has('jobs.check-script')) renderCheckScript(policies, form, validation);
-  const wake = ui.field(policies, { label: 'Gdy komputer był wyłączony', hint: 'Dotyczy wyłączenia. Po uśpieniu zaległy przebieg rusza zawsze.' });
-  const cron = buildCron(form.schedule) || '';
-  const current = form.runOnWake === null || form.runOnWake === undefined ? defaultRunOnWake(cron) : form.runOnWake;
-  ui.chipGroup(wake, { options: [{ value: true, label: 'Uruchom po starcie' }, { value: false, label: 'Pomiń' }], value: current, onChange: (v) => { form.runOnWake = v; ctx.rerender(); } });
+  const current = form.runOnWake === null || form.runOnWake === undefined ? defaultRunOnWake(buildCron(form.schedule) || '') : form.runOnWake;
+  pickRow({ label: 'Gdy komputer był wyłączony', hint: 'Dotyczy wyłączenia. Po uśpieniu zaległy przebieg rusza zawsze.' }, { options: [{ value: 'run', label: 'Uruchom po starcie' }, { value: 'skip', label: 'Pomiń' }], value: current ? 'run' : 'skip', onChange: change('runOnWake', (v) => v === 'run') });
+  // Skrypt sprawdzający (#16): odpalany przed przebiegiem z harmonogramu. Ostatnia linia
+  // {"wakeAgent": false} = cichy wpis bez modelu, czyli rutyna „nic nowego” nie zużywa limitu.
+  if (!isScript && ctx.has('jobs.check-script')) inputRow('checkScript', { label: 'Skrypt sprawdzający', hint: 'Rusza przed zaplanowanym przebiegiem. Gdy wypisze na końcu {"wakeAgent": false}, Claude nie startuje.' }, { placeholder: 'Brak' });
 }
 
-// Skrypt sprawdzający (#16): odpalany przed przebiegiem z harmonogramu. Ostatnia linia
-// {"wakeAgent": false} = cichy wpis bez modelu, czyli rutyna „nic nowego” nie zużywa limitu.
-function renderCheckScript(parent, form, validation) {
-  const body = ui.field(parent, { label: 'Skrypt sprawdzający (opcjonalnie)', hint: 'Rusza przed zaplanowanym przebiegiem. Gdy wypisze na końcu {"wakeAgent": false}, Claude nie startuje.' });
-  ui.textInput(body, { value: form.checkScript, mono: true, placeholder: 'scripts/sprawdz-skrzynke.mjs', onInput: (v) => { form.checkScript = v; validation.refresh(); }, onBlur: validation.blur('checkScript') });
-  validation.slot('checkScript', body);
-}
-
-// Powiadomienia (krok 5, Figma: „Tylko o porażce / Zawsze / Nigdy”): kiedy pisać i którym
-// kanałem. Adresy kanałów są w Ustawieniach, tu tylko wybór.
-function renderNotify(parent, ctx, form) {
+// Powiadomienia (krok 5): kiedy pisać i którym kanałem. Adresy kanałów są w Ustawieniach.
+function renderNotify(card, ctx, form, pickRow) {
   const mode = form.notifyMode || defaultNotifyMode(form.type);
-  const body = ui.field(parent, { label: 'Powiadomienia', hint: mode === 'never' ? '' : 'Adresy Discorda i Telegrama ustawiasz w Ustawieniach.' });
-  ui.chipGroup(body, {
-    options: [{ value: 'failure', label: 'Tylko o porażce' }, { value: 'always', label: 'Zawsze' }, { value: 'never', label: 'Nigdy' }],
-    value: mode,
-    onChange: (v) => { form.notifyMode = v; ctx.rerender(); },
+  pickRow({ label: 'Powiadomienia', hint: 'Adresy Discorda i Telegrama ustawiasz w Ustawieniach.' }, {
+    options: [{ value: 'always', label: 'Zawsze' }, { value: 'failure', label: 'Tylko o porażce' }, { value: 'never', label: 'Nigdy' }],
+    value: mode, onChange: (v) => { form.notifyMode = v; ctx.rerender(); },
   });
   if (mode === 'never') return;
-  const channels = body.createDiv({ cls: 'puls-chips' });
-  ui.chip(channels, { label: 'Discord', active: form.discord, onClick: () => { form.discord = !form.discord; ctx.rerender(); } });
-  ui.chip(channels, { label: 'Telegram', active: form.telegram, onClick: () => { form.telegram = !form.telegram; ctx.rerender(); } });
+  const channels = ui.row(card, { label: 'Kanały' }).createDiv({ cls: 'puls-chips' });
+  for (const [key, label] of [['discord', 'Discord'], ['telegram', 'Telegram']]) {
+    ui.chip(channels, { label, active: form[key], onClick: () => { form[key] = !form[key]; ctx.rerender(); } });
+  }
 }
 
 function renderDeleteZone(root, ctx, job) {
-  const danger = root.createDiv({ cls: 'puls-bar puls-danger-zone' });
+  const danger = root.createDiv({ cls: 'puls-bar' });
   ui.button(danger, {
-    label: 'Usuń rutynę', iconName: 'delete', variant: 'danger',
+    label: 'Usuń rutynę', iconName: 'delete', variant: 'danger-quiet',
     onClick: () => new ConfirmModal(ctx.app, {
       title: `Usunąć „${job.name}”?`,
       body: 'Rutyna i jej historia przebiegów znikną. Tego nie da się cofnąć.',
@@ -350,25 +390,12 @@ async function renderDetail(root, ctx, jobId, { isWide = false } = {}) {
   const validation = createValidation(ctx, form);
 
   renderDetailHead(root, ctx, { form, job, isNew, isWide, validation });
-  const title = root.createDiv({ cls: 'puls-title-row' });
-  title.createDiv({ cls: 'puls-h1', text: isNew ? 'Nowa rutyna' : job.name });
-  if (!isNew) validation.unsavedHint(title.createDiv({ cls: 'puls-muted', text: 'Niezapisane zmiany' }));
-
-  const nameBody = ui.field(root, { label: 'Nazwa' });
-  ui.textInput(nameBody, { value: form.name, placeholder: 'np. Przegląd skrzynki', onInput: (v) => { form.name = v; validation.refresh(); }, onBlur: validation.blur('name') });
-  validation.slot('name', nameBody);
-
-  const typeBody = ui.field(root, { label: 'Co uruchomić' });
-  ui.chipGroup(typeBody, {
-    options: [{ value: 'claude', label: 'Skill' }, { value: 'script', label: 'Skrypt' }],
-    value: form.type,
-    onChange: (v) => { form.type = v; ctx.rerender(); },
-  });
-
+  renderTitle(root, ctx, { form, job, isNew, validation });
+  // Nowa rutyna zaczyna się od nazwy; w istniejącej nazwa stoi w tytule, a pole niżej.
+  if (isNew) renderNameField(root, form, validation);
   renderWhen(root, ctx, { form, job, validation, env: envRes.ok ? envRes.data : {} });
-  renderWhat(root, ctx, { form, skillsRes, validation });
-  renderAllowedTools(root, ctx, { form, validation });
-  renderPolicies(root, ctx, { form, validation });
+  renderWhat(root, form, validation);
+  renderOptions(root, ctx, { form, skillsRes, isNew, validation });
   validation.refresh();
 
   if (isNew) return;
@@ -379,15 +406,12 @@ async function renderDetail(root, ctx, jobId, { isWide = false } = {}) {
 function renderWhen(root, ctx, { form, job, validation, env }) {
   const box = ui.card(root, 'puls-when');
   const head = box.createDiv({ cls: 'puls-bar' });
-  head.createDiv({ cls: 'puls-h3', text: 'Kiedy uruchamiać' });
-  head.createDiv({ cls: 'puls-spacer' });
-  const tabs = head.createDiv({ cls: 'puls-tabs' });
-  for (const [value, label, iconName] of [['schedule', 'Harmonogram', 'clock'], ['signal', 'Na sygnał', 'webhook']]) {
-    const t = tabs.createEl('button', { cls: `puls-tab${ctx.state.tab === value ? ' is-active' : ''}` });
-    ui.icon(t, iconName, 13);
-    t.createSpan({ text: label });
-    t.addEventListener('click', () => { ctx.state.tab = value; ctx.rerender(); });
-  }
+  head.createDiv({ cls: 'puls-h3 puls-grow', text: 'Kiedy' });
+  ui.segmented(head, {
+    options: [{ value: 'schedule', label: 'Harmonogram', iconName: 'clock' }, { value: 'signal', label: 'Na sygnał', iconName: 'webhook' }],
+    value: ctx.state.tab,
+    onChange: (v) => { ctx.state.tab = v; ctx.state.pop = null; ctx.rerender(); },
+  });
 
   if (ctx.state.tab === 'signal') {
     box.createDiv({ cls: 'puls-muted', text: 'Rutyna rusza, gdy inna aplikacja otworzy ten adres.' });
@@ -401,7 +425,7 @@ function renderWhen(root, ctx, { form, job, validation, env }) {
     const url = `${base.replace(/\/$/, '')}/webhook/${job.webhook_token}`;
     const fieldBody = ui.field(box, { label: 'Adres webhooka' });
     const row = fieldBody.createDiv({ cls: 'puls-bar' });
-    row.createDiv({ cls: 'puls-input is-mono puls-grow', text: `${base.replace(/\/$/, '')}/webhook/••••••${job.webhook_token.slice(-4)}` });
+    row.createDiv({ cls: 'puls-input is-mono puls-readonly puls-grow', text: `${base.replace(/\/$/, '')}/webhook/••••••${job.webhook_token.slice(-4)}` });
     ui.button(row, { label: 'Kopiuj', iconName: 'copy', onClick: async () => { await navigator.clipboard.writeText(url); new Notice('Skopiowano adres webhooka.'); } });
     const regen = box.createDiv({ cls: 'puls-bar' });
     regen.createDiv({ cls: 'puls-hint', text: 'Po zmianie stary adres przestanie działać.' });
@@ -417,77 +441,91 @@ function renderWhen(root, ctx, { form, job, validation, env }) {
     return;
   }
 
-  const spec = form.schedule;
-  const freq = box.createDiv({ cls: 'puls-bar' });
-  const chips = freq.createDiv({ cls: 'puls-chips' });
-  const time = spec.time || '8:30';
-  const choices = [
-    ['daily', 'Codziennie', { kind: 'daily', time }],
-    ['weekdays', 'W dni robocze', { kind: 'weekdays', time }],
-    ['weekly', 'Co tydzień', { kind: 'weekly', days: spec.days && spec.days.length ? spec.days : [1], time }],
-    ['interval', 'Co N minut', { kind: 'interval', minutes: spec.minutes || 15 }],
-  ];
-  for (const [kind, label, next] of choices) {
-    ui.chip(chips, { label, active: spec.kind === kind, onClick: () => { form.schedule = next; ctx.rerender(); } });
+  let next = null;
+  // Termin z Pulsa dotyczy zapisanej wersji, więc znika, gdy zdanie już mówi co innego.
+  const refreshNext = () => { if (next) next.toggleClass('is-hidden', buildCron(form.schedule) !== job.cron_expr); };
+  const onEdit = () => { validation.refresh(); refreshNext(); };
+  renderSentence(box, ctx, form, { onEdit, onBlur: validation.blur('schedule') });
+  const isCustom = form.schedule.kind === 'custom';
+  const body = ui.field(box, { cls: isCustom ? '' : 'is-bare', hint: isCustom ? 'Pięć pól: minuta, godzina, dzień miesiąca, miesiąc, dzień tygodnia.' : '' });
+  if (isCustom) {
+    ui.textInput(body, {
+      value: form.schedule.cron || '', mono: true, placeholder: '30 8 * * 1-5',
+      onInput: (v) => { form.schedule = { kind: 'custom', cron: v }; onEdit(); },
+      onBlur: validation.blur('schedule'),
+    }).setAttr('aria-label', 'Zapis cron');
   }
-  freq.createDiv({ cls: 'puls-spacer' });
+  validation.slot('schedule', body);
+  if (job && job.enabled && job.next_run) {
+    next = box.createDiv({ cls: 'puls-muted', text: `Następny przebieg: ${formatShortDate(job.next_run)}` });
+    refreshNext();
+  }
+}
+
+// Harmonogram jako zdanie z klikalnymi słowami (M3): „Co tydzień w pon, śr, pt o 8:30”.
+// onEdit: zmiana wpisywana z klawiatury. Nie przerysowuje ekranu, bo klik w „Zapisz” prosto
+// z pola trafiałby w przycisk podmieniony między wciśnięciem a puszczeniem myszy.
+function renderSentence(box, ctx, form, { onEdit, onBlur }) {
+  const spec = form.schedule;
+  const set = (next) => { form.schedule = next; ctx.rerender(); };
+  const line = box.createDiv({ cls: 'puls-sentence' });
+  const word = (text, name) => ui.popTrigger(line.createEl('button', { cls: 'puls-word', text }), ctx, name);
+  const join = (text) => line.createSpan({ cls: 'puls-sentence-join', text });
+  const input = (value, label, onChange) => {
+    const el = line.createEl('input', { cls: 'puls-word is-input', attr: { type: 'text', inputmode: 'numeric', 'aria-label': label } });
+    el.value = value;
+    el.addEventListener('input', () => { form.schedule = onChange(el.value.trim()); onEdit(); });
+    el.addEventListener('blur', onBlur);
+  };
+
+  word(frequencyLabel(spec), 'freq');
+  if (spec.kind === 'weekly') {
+    join('w');
+    word(WEEK_ORDER.filter((d) => spec.days.includes(d)).map((d) => DAY_SHORT[d].toLowerCase()).join(', '), 'days');
+  }
   if (['daily', 'weekdays', 'weekly'].includes(spec.kind)) {
-    const t = freq.createDiv({ cls: 'puls-time' });
-    ui.icon(t, 'clock', 14);
-    const input = t.createEl('input', { cls: 'puls-time-input', attr: { type: 'text', inputmode: 'numeric', 'aria-label': 'Godzina' } });
-    input.value = time;
-    input.addEventListener('change', () => { form.schedule = { ...spec, time: input.value.trim() }; ctx.rerender(); });
+    join('o');
+    input(spec.time, 'Godzina', (time) => ({ ...form.schedule, time }));
   }
   if (spec.kind === 'interval') {
     // Lista dzielników 60 zamiast wpisywania liczby (makieta 11c/11e).
-    const t = freq.createDiv({ cls: 'puls-time' });
-    t.createSpan({ text: 'co' });
-    ui.select(t, {
-      options: INTERVAL_MINUTES.map((n) => ({ value: String(n), label: `${n} min` })),
-      value: String(spec.minutes || 15),
-      onChange: (v) => { form.schedule = { kind: 'interval', minutes: Number(v) }; ctx.rerender(); },
-    });
+    join('co');
+    ui.select(line, { options: INTERVAL_MINUTES.map((n) => ({ value: String(n), label: `${n} min` })), value: String(spec.minutes), cls: 'is-word', ariaLabel: 'Co ile minut', onChange: (v) => set({ kind: 'interval', minutes: Number(v) }) });
   }
-  if (spec.kind === 'weekly') {
-    const days = box.createDiv({ cls: 'puls-chips' });
-    for (const d of WEEK_ORDER) {
-      const on = spec.days.includes(d);
-      ui.chip(days, { label: DAY_SHORT[d], active: on, onClick: () => {
-        const next = on ? spec.days.filter((x) => x !== d) : [...spec.days, d];
-        if (next.length) { form.schedule = { ...spec, days: next }; ctx.rerender(); }
-      } });
+  if (spec.kind === 'hourly') {
+    join('w minucie');
+    input(String(spec.minute ?? ''), 'Minuta', (minute) => ({ kind: 'hourly', minute: /^\d+$/.test(minute) ? Number(minute) : null }));
+  }
+
+  if (ctx.state.pop === 'freq') {
+    const pop = ui.popover(line, ctx, { cls: 'is-menu' });
+    for (const kind of FREQUENCIES) {
+      const isActive = kind === spec.kind;
+      const item = pop.createEl('button', { cls: 'puls-menu-item', attr: { 'aria-pressed': String(isActive) } });
+      item.createSpan({ cls: 'puls-grow', text: frequencyLabel({ kind }) });
+      if (isActive) ui.icon(item, 'tick', 16);
+      item.addEventListener('click', () => { ctx.state.pop = null; set(withFrequency(form.schedule, kind)); });
     }
   }
-  if (spec.kind === 'custom' || spec.kind === 'hourly' || ctx.state.customCron) {
-    const body = ui.field(box, { label: 'Własny harmonogram (cron)', hint: 'Pięć pól: minuta, godzina, dzień miesiąca, miesiąc, dzień tygodnia.' });
-    ui.textInput(body, {
-      value: buildCron(spec) || spec.cron || '', mono: true, placeholder: '30 8 * * 1-5',
-      onInput: (v) => { form.schedule = { kind: 'custom', cron: v }; validation.refresh(); },
-      onBlur: validation.blur('schedule'),
-    });
-    validation.slot('schedule', body);
-  } else {
-    // Godzina w złym formacie albo brak dni — błąd pod całym blokiem „Kiedy”.
-    const slot = ui.field(box, { cls: 'puls-field-bare' });
-    validation.slot('schedule', slot);
-    ctx.state.touched.add('schedule');
-  }
-  if (job && job.next_run && ctx.state.formKey === String(job.id)) {
-    const next = parsePulsDate(job.next_run);
-    if (next) box.createDiv({ cls: 'puls-muted', text: `Następny przebieg: ${formatShortDate(next)}` });
-  }
-  if (spec.kind !== 'custom' && !ctx.state.customCron) {
-    const link = box.createEl('a', { cls: 'puls-link', text: 'Własny harmonogram' });
-    link.addEventListener('click', () => { ctx.state.customCron = true; form.schedule = { kind: 'custom', cron: buildCron(spec) || '' }; ctx.rerender(); });
+  if (ctx.state.pop === 'days' && spec.kind === 'weekly') {
+    const pop = ui.popover(line, ctx, { cls: 'is-days' });
+    for (const d of WEEK_ORDER) {
+      const on = spec.days.includes(d);
+      const btn = pop.createEl('button', { cls: 'puls-day-dot', text: DAY_SHORT[d].toLowerCase(), attr: { 'aria-pressed': String(on) } });
+      btn.addEventListener('click', () => {
+        const days = on ? spec.days.filter((x) => x !== d) : [...spec.days, d];
+        // Ostatniego dnia nie da się odznaczyć: „co tydzień w nic” nie znaczy nic.
+        if (days.length) set({ ...form.schedule, days });
+      });
+    }
   }
 }
 
 function renderRecentRuns(root, ctx, job, res) {
-  const head = root.createDiv({ cls: 'puls-bar puls-section-head' });
+  const head = root.createDiv({ cls: 'puls-bar' });
   head.createDiv({ cls: 'puls-h3', text: 'Ostatnie przebiegi' });
   head.createDiv({ cls: 'puls-spacer' });
-  const all = head.createEl('a', { cls: 'puls-link', text: 'Cała historia' });
-  all.addEventListener('click', () => ctx.navigate('history', { jobId: job.id }));
+  ui.button(head, { label: 'Cała historia', iconName: 'arrowRight', variant: 'quiet', onClick: () => ctx.navigate('history', { jobId: job.id }) }).addClass('is-icon-last');
 
   const runs = res.ok ? res.data : [];
   if (!runs.length) {
@@ -496,12 +534,13 @@ function renderRecentRuns(root, ctx, job, res) {
   }
   const list = ui.card(root, 'puls-list');
   for (const run of runs) {
-    const row = list.createDiv({ cls: 'puls-run-row is-clickable', attr: { role: 'button' } });
+    const row = list.createDiv({ cls: 'puls-item is-run', attr: { role: 'button' } });
     ui.activate(row, () => ctx.navigate('history', { jobId: job.id, runId: run.id }));
-    const text = row.createDiv({ cls: 'puls-run-text' });
-    text.createDiv({ cls: 'puls-run-title', text: run.status === 'success' && !run.result_note ? TRIGGER_LABEL[run.trigger_type] || 'Przebieg' : runTitle(run) });
-    text.createDiv({ cls: 'puls-run-meta', text: runMeta(run) });
-    ui.status(row, run.status);
+    ui.runIcon(row, run.status);
+    const { tone } = describeStatus(run.status);
+    row.createDiv({ cls: `puls-item-title puls-grow is-${run.status === 'quiet' ? 'quiet' : tone}`, text: run.status === 'success' && !run.result_note ? TRIGGER_LABEL[run.trigger_type] || 'Przebieg' : runTitle(run) });
+    if (run.status === 'running') ui.timer(row, run.started_at);
+    else row.createDiv({ cls: 'puls-item-when', text: formatShortDate(run.started_at || run.queued_at) });
   }
 }
 
@@ -511,7 +550,7 @@ async function renderRoutines(root, ctx) {
     // Szeroki (≥ 900 px, Figma S1): lista i szczegóły obok siebie. Każdy panel jest
     // osobnym kontenerem, więc szczegóły (~480 px) same biorą zasady kompaktowe.
     const split = root.createDiv({ cls: 'puls-split' });
-    const left = split.createDiv({ cls: 'puls-pane puls-pane-list' });
+    const left = split.createDiv({ cls: 'puls-pane' });
     const right = split.createDiv({ cls: 'puls-pane puls-pane-detail' });
     if (!jobId) {
       resetForm(ctx);
@@ -529,4 +568,4 @@ async function renderRoutines(root, ctx) {
   return renderList(pane, ctx);
 }
 
-module.exports = { renderRoutines, scheduleLine, skillLabel };
+module.exports = { renderRoutines };
