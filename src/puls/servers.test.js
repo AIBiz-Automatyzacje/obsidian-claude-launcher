@@ -20,6 +20,11 @@ test('readPulsSettings: śmieci z data.json odrzucone, aktywny wraca na lokalny'
   assert.deepEqual(s.readPulsSettings(null), s.defaultPulsSettings());
 });
 
+test('readPulsSettings: pamięć otwartych spraw Skrzynki przeżywa zapis ustawień', () => {
+  assert.deepEqual(s.readPulsSettings({ inboxSeen: ['a:1', 5] }).inboxSeen, ['a:1']);
+  assert.ok(!('inboxSeen' in s.readPulsSettings({ inboxSeen: 'x' })));
+});
+
 test('addServer / removeServer i lista z lokalnym na początku', () => {
   const bad = s.addServer(s.defaultPulsSettings(), { url: 'zly' });
   assert.equal(bad.ok, false);

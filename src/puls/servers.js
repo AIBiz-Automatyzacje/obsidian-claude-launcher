@@ -37,7 +37,10 @@ function readPulsSettings(raw) {
   // Przegląd na instancji testowej (scripts/dev/test-instance.sh, port 7787): „Lokalny”
   // wskazuje ją zamiast produkcji z pliku instancji. Ustawiane tylko ręcznie w data.json.
   const localUrl = normalizeServerUrl(raw.localUrl);
-  return { servers, active, localUrl };
+  const settings = { servers, active, localUrl };
+  // Otwarte sprawy Skrzynki; klucz tylko, gdy jest co pamiętać.
+  const seen = Array.isArray(raw.inboxSeen) ? raw.inboxSeen.filter((k) => typeof k === 'string') : [];
+  return seen.length ? { ...settings, inboxSeen: seen } : settings;
 }
 
 function buildServerList(pulsSettings, localInstance) {
