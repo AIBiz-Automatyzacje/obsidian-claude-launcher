@@ -81,7 +81,10 @@ class PulsView extends ItemView {
     this.layout = 'normal';
     this.checking = null;
     this.renderSeq = 0;
-    this.responses = createResponseCache();
+    this.responses = createResponseCache(Date.now, {
+      // W trakcie pisania nie przerysowujemy — świeże dane są już w pamięci na następny raz.
+      onFresh: () => { if (this.bodyEl && !isEditing(this.bodyEl)) this.render(); },
+    });
     this.signature = null;
     this.lastCheckAt = 0;
   }
@@ -172,7 +175,7 @@ class PulsView extends ItemView {
   navigate(screen, params = {}) {
     this.screen = screen;
     this.params = params;
-    this.responses.clear();
+    this.responses.markStale();
     this.render();
   }
 

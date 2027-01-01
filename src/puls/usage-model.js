@@ -73,4 +73,12 @@ function limitRows(limits, hold, now = new Date()) {
   };
 }
 
-module.exports = { labelEvery, dayLabels, windowLabel, limitRows, limitTone };
+// Zero z samych skryptów jest prawdziwe. Zero z rutyn Claude, których tokenów Puls nie zna,
+// to brak danych i ekran nie może pokazać go jako wyniku.
+function tokenCoverage({ jobs }) {
+  const agents = (jobs || []).filter((j) => j.job_type !== 'script' && j.runs > 0);
+  const known = !agents.length || agents.some((j) => j.has_tokens);
+  return { known, note: known ? '' : 'Przebiegi z tego okresu nie mają zapisanych tokenów.' };
+}
+
+module.exports = { labelEvery, dayLabels, windowLabel, limitRows, limitTone, tokenCoverage };
