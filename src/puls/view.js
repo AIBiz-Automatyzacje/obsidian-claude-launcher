@@ -3,7 +3,7 @@
 // Karta Pulsa w Obsidianie: pasek ikon bez podpisów (podpowiedź po najechaniu), nagłówek
 // z przełącznikiem serwera i stanem, treść ekranu. Makiety: Figma, strona „v4 — propozycja”.
 
-const { ItemView, Menu, Modal, Setting } = require('obsidian');
+const { Component, ItemView, Menu, Modal, Setting } = require('obsidian');
 const ui = require('./ui');
 const { checkServer } = require('./connection');
 const { POLL_ACTIVE_MS, statusSignature, shouldPoll } = require('./live');
@@ -17,17 +17,24 @@ const { renderRoutines } = require('./screens/routines');
 const { renderSchedule } = require('./screens/schedule');
 const { renderUsage } = require('./screens/usage');
 const { renderHistory } = require('./screens/history');
+const { renderInbox } = require('./screens/inbox');
+const { readInbox, isInboxPath } = require('./inbox-source');
+const { openCount } = require('./inbox-note');
 const { renderSettings } = require('./screens/settings');
 
 const VIEW_TYPE = 'puls-view';
 // Poniżej tego czasu wskaźnik ładowania tylko by mrugnął.
 const LOADING_DELAY_MS = 200;
+// Synchronizacja zapisuje notatkę w kawałkach; czytamy ją, gdy zapis ucichnie.
+const INBOX_DELAY_MS = 300;
 
 const SCREENS = [
   { id: 'routines', label: 'Rutyny', icon: 'routines', render: renderRoutines },
   { id: 'schedule', label: 'Harmonogram', icon: 'schedule', render: renderSchedule },
   { id: 'usage', label: 'Użycie', icon: 'usage', render: renderUsage },
   { id: 'history', label: 'Historia', icon: 'history', render: renderHistory },
+  // Skrzynka czyta notatkę z vaulta, więc działa też bez Pulsa; ikona tylko, gdy notatka jest.
+  { id: 'inbox', label: 'Skrzynka', icon: 'inbox', render: renderInbox, isLocal: true },
   { id: 'settings', label: 'Ustawienia', icon: 'settings', render: renderSettings },
 ];
 
@@ -87,6 +94,9 @@ class PulsView extends ItemView {
     });
     this.signature = null;
     this.lastCheckAt = 0;
+    this.inbox = null;
+    this.inboxSeq = 0;
+    this.bodyOwner = null;
   }
 
   getViewType() { return VIEW_TYPE; }
@@ -116,12 +126,49 @@ class PulsView extends ItemView {
     observer.observe(host);
     this.register(() => observer.disconnect());
     this.render();
+    this.watchInbox();
     this.registerInterval(window.setInterval(() => {
       const isVisible = host.clientWidth > 0 && !host.ownerDocument.hidden;
       if (shouldPoll({ status: this.state.status, sinceLastMs: Date.now() - this.lastCheckAt, isVisible })) this.refresh();
     }, POLL_ACTIVE_MS));
     this.registerInterval(window.setInterval(() => ui.tickTimers(this.root), 1000));
     await this.refresh();
+  }
+
+  watchInbox() {
+    const { vault, workspace } = this.app;
+    let timer = null;
+    const changed = (file, oldPath) => {
+      if (!isInboxPath(file.path) && !(oldPath && isInboxPath(oldPath))) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => this.loadInbox(), INBOX_DELAY_MS);
+    };
+    this.register(() => window.clearTimeout(timer));
+    // Przed gotowym układem vault zgłasza `create` dla każdego pliku.
+    workspace.onLayoutReady(() => {
+      for (const name of ['modify', 'create', 'delete', 'rename']) this.registerEvent(vault.on(name, changed));
+      this.loadInbox();
+    });
+  }
+
+  async loadInbox() {
+    const seq = ++this.inboxSeq;
+    let inbox;
+    try {
+      inbox = await readInbox(this.app.vault, this.inbox);
+    } catch (err) {
+      // Plik zniknął między listą a odczytem: zdarzenie `delete` uruchomi odczyt jeszcze raz.
+      console.error('[puls] skrzynka', err);
+      return;
+    }
+    if (seq !== this.inboxSeq) return;
+    this.inbox = inbox;
+    if (this.screen !== 'inbox') {
+      this.renderChrome(this.activeServer());
+      return;
+    }
+    if (!inbox) this.screen = 'routines';
+    this.render();
   }
 
   activeServer() {
@@ -209,29 +256,46 @@ class PulsView extends ItemView {
 
   // Pasek ikon i nagłówek przerysowujemy tylko, gdy zmienił się ekran albo serwer.
   renderChrome(server) {
-    const key = JSON.stringify([this.screen, server.id, server.name]);
+    const key = JSON.stringify([this.screen, server.id, server.name, Boolean(this.inbox)]);
     this.root.toggleClass('is-wide', this.layout === 'wide');
     if (key === this.chromeKey) {
+      this.renderBadge();
       this.renderStatus();
       return;
     }
     this.chromeKey = key;
+    // Ikona Skrzynki pojawia się po odczycie notatki; treść ekranu ma to przeżyć.
+    const body = this.bodyEl;
+    const keepsBody = Boolean(body) && this.bodyScreen === this.screen;
     this.root.empty();
     this.renderRail();
     const main = this.root.createDiv({ cls: 'puls-main' });
     this.renderHeader(main);
-    this.bodyEl = main.createDiv({ cls: 'puls-body' });
-    this.bodyKey = null;
+    if (keepsBody) main.appendChild(body);
+    else this.bodyKey = null;
+    this.bodyEl = keepsBody ? body : main.createDiv({ cls: 'puls-body' });
   }
 
   renderRail() {
     const rail = this.root.createDiv({ cls: 'puls-rail' });
+    this.badgeEl = null;
     for (const screen of SCREENS) {
+      if (screen.id === 'inbox' && !this.inbox) continue;
       const btn = rail.createEl('button', { cls: 'puls-rail-btn', attr: { 'aria-label': screen.label, 'data-tooltip-position': 'right' } });
       if (screen.id === this.screen) btn.addClass('is-active');
       ui.icon(btn, screen.icon, 20);
       btn.addEventListener('click', () => this.navigate(screen.id));
+      if (screen.id === 'inbox') this.badgeEl = btn.createSpan({ cls: 'puls-badge' });
     }
+    this.renderBadge();
+  }
+
+  renderBadge() {
+    if (!this.badgeEl) return;
+    const count = openCount(this.inbox);
+    this.badgeEl.setText(count > 99 ? '99+' : String(count));
+    this.badgeEl.toggleClass('is-hidden', !count);
+    this.badgeEl.parentElement.setAttr('aria-label', count ? `Skrzynka, ${count} ${plural(count, 'sprawa', 'sprawy', 'spraw')}` : 'Skrzynka');
   }
 
   renderHeader(main) {
@@ -268,20 +332,22 @@ class PulsView extends ItemView {
     const body = this.root.ownerDocument.createElement('div');
     body.className = 'puls-body';
 
-    if (this.state.phase === 'checking') {
+    const screen = SCREENS.find((s) => s.id === this.screen) || SCREENS[0];
+    if (this.state.phase === 'checking' && !screen.isLocal) {
       body.createDiv({ cls: 'puls-muted', text: 'Łączę się z Pulsem…' });
       this.showBody(body, null);
       return;
     }
-    if (this.state.phase !== 'online') {
+    if (this.state.phase !== 'online' && !screen.isLocal) {
       this.renderProblem(body, server);
       this.showBody(body, null);
       return;
     }
-    const screen = SCREENS.find((s) => s.id === this.screen) || SCREENS[0];
     const key = JSON.stringify([server.id, screen.id, this.params]);
     const mounted = [];
-    const ctx = this.screenContext(server, screen, seq, mounted);
+    const owner = new Component();
+    owner.load();
+    const ctx = this.screenContext(server, screen, seq, mounted, owner);
     // Nowy ekran na wolnym łączu: zamiast zamarłej starej treści napis. Ten sam ekran
     // zostaje na widoku, dopóki nie ma nowych danych.
     const loading = window.setTimeout(() => {
@@ -296,19 +362,27 @@ class PulsView extends ItemView {
       body.createDiv({ cls: 'puls-form-error', text: `Ekran się nie wyświetlił: ${err.message}` });
     }).then(() => {
       window.clearTimeout(loading);
-      if (seq !== this.renderSeq) return;
-      this.showBody(body, key);
+      if (seq !== this.renderSeq) { owner.unload(); return; }
+      this.showBody(body, key, owner);
       for (const fn of mounted) fn();
     });
   }
 
-  showBody(body, key) {
+  showBody(body, key, owner = null) {
+    if (this.bodyOwner) this.bodyOwner.unload();
+    this.bodyOwner = owner;
     swapBody(this.bodyEl, body, { keepPosition: key !== null && key === this.bodyKey });
     this.bodyEl = body;
     this.bodyKey = key;
+    this.bodyScreen = this.screen;
   }
 
-  screenContext(server, screen, seq, mounted) {
+  async onClose() {
+    if (this.bodyOwner) this.bodyOwner.unload();
+    this.bodyOwner = null;
+  }
+
+  screenContext(server, screen, seq, mounted, owner) {
     const capabilities = this.state.capabilities;
     if (!this.screenState[screen.id]) this.screenState[screen.id] = {};
     return {
@@ -318,6 +392,9 @@ class PulsView extends ItemView {
       params: this.params,
       layout: this.layout,
       app: this.app,
+      inbox: this.inbox,
+      // Właściciel treści Markdown: znika razem z ekranem.
+      markdownOwner: () => owner,
       baseUrl: server.baseUrl,
       serverKind: server.kind,
       status: this.state.status,
