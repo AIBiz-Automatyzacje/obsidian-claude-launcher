@@ -320,6 +320,7 @@ class PulsView extends ItemView {
       app: this.app,
       baseUrl: server.baseUrl,
       serverKind: server.kind,
+      status: this.state.status,
       // Ekran rysuje się asynchronicznie; po nowszym renderze stary nie dopisuje treści.
       isCurrent: () => seq === this.renderSeq,
       navigate: (id, params) => this.navigate(id, params),

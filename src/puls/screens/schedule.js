@@ -10,6 +10,7 @@ const { runTitle } = require('../run-text');
 const { parsePulsDate, formatTime } = require('../format');
 const { describeStatus } = require('../run-status');
 const { lookFor } = require('../routine-look');
+const { missingScreenText } = require('../update-model');
 
 function shiftMonth(st, delta) {
   const d = new Date(st.year, st.month + delta, 1);
@@ -120,7 +121,7 @@ async function renderSchedule(root, ctx) {
   const st = ctx.state;
   const pane = root.createDiv({ cls: 'puls-pane puls-pane-cal' });
   if (!ctx.has('schedule')) {
-    pane.createDiv({ cls: 'puls-muted puls-pane-placeholder', text: 'Ten Puls jeszcze nie pokazuje harmonogramu. Zaktualizuj go w Ustawieniach.' });
+    pane.createDiv({ cls: 'puls-muted puls-pane-placeholder', text: missingScreenText('nie ma jeszcze harmonogramu', ctx.status) });
     return;
   }
   if (st.year === undefined) goToday(st);

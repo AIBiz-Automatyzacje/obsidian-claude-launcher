@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { updateView } = require('./update-model');
+const { updateView, canUpdateFromPanel, missingScreenText } = require('./update-model');
 
 const BASE = { can_update: true, message: 'Jest nowa wersja', local_revision: 'a', remote_revision: 'b' };
 
@@ -43,4 +43,20 @@ test('updateView: Puls zna kierunek zmiany — notatka tylko, gdy wersja nie jes
   assert.match(updateView({ ...BASE, auto, relation: 'unknown' }, 0).notes[0], /sam jej nie zainstaluję/);
   // Starszy Puls bez pola `relation` instaluje jak dawniej, więc bez notatki.
   assert.deepEqual(updateView({ ...BASE, auto }, 0).notes, []);
+});
+
+test('serwer na Linuksie: bez przycisku i bez odsyłania do Ustawień', () => {
+  const linux = { autostart: { platform: 'linux' } };
+  const mac = { autostart: { platform: 'macos' } };
+  assert.equal(canUpdateFromPanel(linux), false);
+  assert.equal(canUpdateFromPanel(mac), true);
+  assert.equal(canUpdateFromPanel(null), true);
+
+  const view = updateView(BASE, 2, { fromPanel: false });
+  assert.equal(view.button, null);
+  assert.match(view.notes[0], /nie da się zaktualizować z tego ekranu/);
+  assert.deepEqual(updateView({ ...BASE, can_update: false }, 0, { fromPanel: false }).notes, []);
+
+  assert.doesNotMatch(missingScreenText('nie liczy jeszcze użycia', linux), /Ustawieniach/);
+  assert.match(missingScreenText('nie liczy jeszcze użycia', mac), /Zaktualizuj go w Ustawieniach/);
 });
