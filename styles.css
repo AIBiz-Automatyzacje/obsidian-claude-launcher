@@ -417,6 +417,35 @@
 .puls-scope .puls-ui .puls-form-error { color: var(--puls-czerwony); font-size: 12px; }
 .puls-scope .puls-ui .puls-install-log { max-height: 320px; overflow: auto; font-size: 11px; white-space: pre-wrap; }
 
+/* === Skrzynka === */
+.puls-scope .puls-ui .puls-rail-btn { position: relative; }
+.puls-scope .puls-ui .puls-badge { position: absolute; top: 2px; left: 20px; box-sizing: border-box; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--puls-tekst); color: var(--puls-tlo); font-size: 10px; font-weight: 600; line-height: 15px; text-align: center; font-variant-numeric: tabular-nums; }
+.puls-scope .puls-ui .puls-inbox { gap: 18px; }
+.puls-scope .puls-ui .puls-inbox-head { display: flex; align-items: center; gap: 6px; min-height: 20px; padding-left: 2px; font-size: 12px; font-weight: 500; }
+.puls-scope .puls-ui .puls-inbox-head > .puls-btn { height: 20px; padding-right: 0; }
+.puls-scope .puls-ui .puls-inbox-empty { padding: 12px; }
+.puls-scope .puls-ui .puls-inbox-title { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.puls-scope .puls-ui .puls-new-dot { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--puls-niebieski); }
+.puls-scope .puls-ui .puls-item-when.is-attention { color: var(--puls-bursztyn); }
+.puls-scope .puls-ui .puls-chevron.is-open { transform: rotate(180deg); }
+.puls-scope .puls-ui .puls-person { font-size: 13px; font-weight: 600; }
+.puls-scope .puls-ui .puls-person.is-xs { width: 24px; height: 24px; border-radius: 7px; font-size: 11px; }
+.puls-scope .puls-ui .puls-thread { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 4px 14px 14px; }
+.puls-scope .puls-ui .puls-message { display: flex; gap: 10px; width: 100%; min-width: 0; }
+.puls-scope .puls-ui .puls-message-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.puls-scope .puls-ui .puls-message-head { display: flex; align-items: baseline; gap: 6px; }
+.puls-scope .puls-ui .puls-message-who { font-size: 12px; font-weight: 500; }
+.puls-scope .puls-ui .puls-message-time { color: var(--puls-tekst2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.puls-scope .puls-ui .puls-md { font-size: 13px; line-height: 19px; overflow-wrap: anywhere; user-select: text; }
+.puls-scope .puls-ui .puls-md > :first-child { margin-top: 0; }
+.puls-scope .puls-ui .puls-md > :last-child { margin-bottom: 0; }
+.puls-scope .puls-ui .puls-md :is(p, ul, ol, pre, blockquote) { margin-block: 6px; }
+.puls-scope .puls-ui .puls-md :is(h1, h2, h3, h4, h5, h6) { margin: 8px 0 4px; font-size: 13px; font-weight: 600; line-height: 19px; }
+.puls-scope .puls-ui .puls-md :is(img, table) { max-width: 100%; }
+.puls-scope .puls-ui .puls-attachment { display: flex; align-items: center; gap: 8px; min-height: 31px; padding: 0 10px; border-radius: 10px; background: var(--puls-karta); font-size: 12px; }
+.puls-scope .puls-ui .puls-attachment-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.puls-scope .puls-ui .puls-attachment > .puls-muted { flex-shrink: 0; }
+
 @keyframes puls-ring { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) {
