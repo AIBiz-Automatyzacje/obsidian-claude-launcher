@@ -54,7 +54,7 @@ function createPulsApi(client) {
     setNotifications: (fields) => client.put('/api/settings/notifications', fields),
     pushNotificationsToServer: () => client.post('/api/settings/notifications/push-to-vps'),
     inboxMembers: () => client.get('/api/inbox/members'),
-    serverStatus: () => client.get('/api/vps/api/status'),
+    serverStatus: () => client.get('/api/vps/status'),
   };
 }
 

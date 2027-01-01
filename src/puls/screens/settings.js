@@ -131,13 +131,18 @@ function renderNotifications(root, ctx, notify, env) {
   } });
 }
 
-function renderConnections(root, ctx, { status, env, members, serverOk }) {
+function renderConnections(root, ctx, { status, env, members }) {
   const card = section(root, 'Połączenia');
   if (ctx.serverKind === 'local') {
     const vps = status.vps_url && status.vps_url.in_use;
     const body = ui.row(card, { label: 'Serwer', note: vps || 'Drugi Puls, który działa całą dobę.' });
-    if (vps) body.createSpan({ cls: `puls-dot ${serverOk ? 'is-online' : 'is-offline'}` });
-    body.createSpan({ cls: 'puls-row-value', text: !vps ? 'nie ustawiono' : serverOk ? 'połączony' : 'brak połączenia' });
+    const dot = vps ? body.createSpan({ cls: 'puls-dot' }) : null;
+    const label = body.createSpan({ cls: 'puls-row-value', text: vps ? 'sprawdzam…' : 'nie ustawiono' });
+    // Serwer odpowiada przez internet, więc ekran na niego nie czeka: wiersz dopisuje się sam.
+    if (vps) ctx.api.serverStatus().then((res) => {
+      dot.addClass(res.ok ? 'is-online' : 'is-offline');
+      label.setText(res.ok ? 'połączony' : 'brak połączenia');
+    });
   }
   if (members && env && env.is_inbox_hub) {
     const n = members.length;
@@ -176,12 +181,10 @@ async function renderSettings(root, ctx) {
     pane.createDiv({ cls: 'puls-form-error', text: 'Nie pobrałem stanu Pulsa.' });
     return;
   }
-  const serverOk = env && env.vps_configured && ctx.serverKind === 'local' ? Boolean(value(await ctx.api.serverStatus())) : false;
-  if (!ctx.isCurrent()) return;
   renderUpdates(pane, ctx, { update, channel, running: (status.current_runs || []).length });
   renderWork(pane, ctx, power, concurrency ? concurrency.max_concurrent : null);
   renderNotifications(pane, ctx, notify, env);
-  renderConnections(pane, ctx, { status, env, members: Array.isArray(members) ? members : null, serverOk });
+  renderConnections(pane, ctx, { status, env, members: Array.isArray(members) ? members : null });
 }
 
 module.exports = { renderSettings };

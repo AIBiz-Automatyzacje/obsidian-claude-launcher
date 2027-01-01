@@ -5,7 +5,7 @@
 
 const ui = require('../ui');
 const { formatTokens, formatDuration, modelLabel } = require('../format');
-const { dayLabels, limitRows, limitTone } = require('../usage-model');
+const { dayLabels, limitRows, limitTone, tokenCoverage } = require('../usage-model');
 const { plural } = require('../calendar');
 const { lookFor } = require('../routine-look');
 
@@ -13,16 +13,19 @@ const RANGES = [7, 14, 30];
 
 function renderTotals(root, data) {
   const { totals, days } = data;
+  const coverage = tokenCoverage(data);
+  const tokens = (n) => (coverage.known ? formatTokens(n) : '–');
   const card = ui.card(root, 'puls-section-card puls-totals');
   card.createDiv({ cls: 'puls-muted', text: `Tokeny w ${days} dni` });
-  card.createDiv({ cls: 'puls-total', text: formatTokens(totals.period_tokens) });
+  card.createDiv({ cls: 'puls-total', text: tokens(totals.period_tokens) });
+  if (coverage.note) card.createDiv({ cls: 'puls-muted', text: coverage.note });
   const row = card.createDiv({ cls: 'puls-total-side' });
   const side = (label, value) => {
     const el = row.createDiv({ cls: 'puls-inline' });
     el.createSpan({ cls: 'puls-muted', text: label });
     el.createSpan({ cls: 'puls-num', text: value });
   };
-  side('Dziś', formatTokens(totals.today_tokens));
+  side('Dziś', tokens(totals.today_tokens));
   side('Przebiegi', String(totals.runs));
   side('Średni czas', totals.avg_duration_ms === null ? '–' : formatDuration(totals.avg_duration_ms));
   renderChart(card, data);

@@ -41,7 +41,26 @@ function renderBar(root, ctx, jobs) {
   ui.button(bar, { iconName: 'arrowRight', title: 'Następny miesiąc', onClick: () => { shiftMonth(st, 1); ctx.rerender(); } });
 }
 
-function renderDayCell(week, cell, info, { today, isOpen, onOpen }) {
+// Zaznaczenie przeskakuje od razu po kliknięciu, zanim przyjdzie lista dnia.
+function selectDay(cal, el) {
+  for (const open of cal.querySelectorAll('.puls-cal-day.is-open')) {
+    open.removeClass('is-open');
+    open.setAttr('aria-pressed', 'false');
+  }
+  el.addClass('is-open');
+  el.setAttr('aria-pressed', 'true');
+}
+
+// Zatrzymanie kursora na dniu pobiera go z wyprzedzeniem; przejazd przez kalendarz nie.
+const PREFETCH_DELAY_MS = 60;
+
+function prefetchOnHover(el, load) {
+  let timer = null;
+  el.addEventListener('pointerenter', () => { timer = window.setTimeout(load, PREFETCH_DELAY_MS); });
+  el.addEventListener('pointerleave', () => window.clearTimeout(timer));
+}
+
+function renderDayCell(week, cell, info, { today, isOpen, onOpen, onPrefetch }) {
   const el = week.createEl('button', { cls: 'puls-cal-day' });
   const { runs = 0, failed = 0, planned = 0 } = info || {};
   const isPast = cell.key < today;
@@ -60,7 +79,8 @@ function renderDayCell(week, cell, info, { today, isOpen, onOpen }) {
   if (failed) label.push(`${failed} ${plural(failed, 'nieudany', 'nieudane', 'nieudanych')}`);
   if (planned && !isPast) label.push(`${planned} w planie`);
   el.setAttr('aria-label', label.join(', '));
-  el.addEventListener('click', () => onOpen(cell.key));
+  prefetchOnHover(el, () => onPrefetch(cell.key));
+  el.addEventListener('click', () => onOpen(cell.key, el));
 }
 
 function renderDayPanel(root, key, res, { jobs, onOpen }) {
@@ -127,7 +147,12 @@ async function renderSchedule(root, ctx) {
   for (const week of grid.weeks) {
     const row = cal.createDiv({ cls: 'puls-cal-week' });
     for (const cell of week) {
-      renderDayCell(row, cell, byDay.get(cell.key), { today, isOpen: cell.key === st.openDay, onOpen: (key) => { st.openDay = key; ctx.rerender(); } });
+      renderDayCell(row, cell, byDay.get(cell.key), {
+        today,
+        isOpen: cell.key === st.openDay,
+        onOpen: (key, el) => { selectDay(cal, el); st.openDay = key; ctx.rerender(); },
+        onPrefetch: (key) => { if (ctx.isCurrent()) ctx.api.scheduleDay({ date: key, jobId: st.jobId }); },
+      });
     }
   }
   if (dayRes) renderDayPanel(split, st.openDay, dayRes, { jobs, onOpen: (run) => ctx.navigate('history', { runId: run.id, jobId: run.job_id }) });

@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fc = require('fast-check');
-const { dayLabels, limitRows, limitTone } = require('./usage-model');
+const { dayLabels, limitRows, limitTone, tokenCoverage } = require('./usage-model');
 
 test('dayLabels: 14 dni podpisane wszystkie, 30 co piąty i dziś', () => {
   const days = (n) => Array.from({ length: n }, (_, i) => ({ date: `2026-12-${String(i + 1).padStart(2, '0')}` }));
@@ -57,4 +57,14 @@ test('limitTone: czerwony przy zatrzymanym koncie, bursztynowy od 75%', () => {
   assert.equal(limitTone({ percent: 75, full: false }), 'attention');
   assert.equal(limitTone({ percent: 74, full: false }), 'calm');
   assert.equal(limitTone({ percent: null, full: false }), 'calm');
+});
+
+test('tokenCoverage: zero ze skryptów jest prawdziwe, zero z nieznanych tokenów nie', () => {
+  const script = { job_type: 'script', runs: 9, has_tokens: false };
+  const unknown = { job_type: 'claude', runs: 2, has_tokens: false };
+  assert.equal(tokenCoverage({ jobs: [script] }).known, true);
+  assert.equal(tokenCoverage({ jobs: [script, { ...unknown, has_tokens: true }, unknown] }).known, true);
+  const none = tokenCoverage({ jobs: [script, unknown] });
+  assert.equal(none.known, false);
+  assert.match(none.note, /nie mają zapisanych tokenów/);
 });
