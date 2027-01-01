@@ -9,7 +9,7 @@ const { Notice } = require('obsidian');
 const ui = require('../ui');
 const { formatRelative } = require('../format');
 const { plural } = require('../calendar');
-const { updateView } = require('../update-model');
+const { updateView, canUpdateFromPanel } = require('../update-model');
 
 const CHANNEL_LABEL = { stable: 'Stabilny', beta: 'Beta' };
 const CONCURRENCY_MAX = 10;
@@ -29,7 +29,7 @@ async function saved(promise, ctx, what) {
   ctx.rerender();
 }
 
-function renderUpdates(root, ctx, { update, channel, running }) {
+function renderUpdates(root, ctx, { update, channel, running, fromPanel }) {
   if (!update && !channel) return;
   const card = section(root, 'Aktualizacje');
   // Instancja testowa: kanał i wersje nic tu nie znaczą, zostaje samo wyjaśnienie z Pulsa.
@@ -38,9 +38,9 @@ function renderUpdates(root, ctx, { update, channel, running }) {
     return;
   }
   if (update) {
-    const view = updateView(update, running);
+    const view = updateView(update, running, { fromPanel });
     // Znak zapytania zamiast spokoju, gdy sprawdzenie się nie udało — to nie „najnowsza wersja”.
-    const hasDoubt = !update.can_update && update.status !== 'current';
+    const hasDoubt = update.status !== 'current' && (!update.can_update || !fromPanel);
     const body = ui.row(card, { label: update.message, note: [...view.notes, update.can_update && !view.notes.length ? view.desc : ''].filter(Boolean).join(' ') });
     if (view.button) {
       ui.button(body, { label: view.button.label, shortLabel: view.button.shortLabel, variant: 'primary', onClick: async () => {
@@ -181,7 +181,7 @@ async function renderSettings(root, ctx) {
     pane.createDiv({ cls: 'puls-form-error', text: 'Nie pobrałem stanu Pulsa.' });
     return;
   }
-  renderUpdates(pane, ctx, { update, channel, running: (status.current_runs || []).length });
+  renderUpdates(pane, ctx, { update, channel, fromPanel: canUpdateFromPanel(status), running: (status.current_runs || []).length });
   renderWork(pane, ctx, power, concurrency ? concurrency.max_concurrent : null);
   renderNotifications(pane, ctx, notify, env);
   renderConnections(pane, ctx, { status, env, members: Array.isArray(members) ? members : null });

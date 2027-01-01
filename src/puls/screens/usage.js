@@ -8,6 +8,7 @@ const { formatTokens, formatDuration, modelLabel } = require('../format');
 const { dayLabels, limitRows, limitTone, tokenCoverage } = require('../usage-model');
 const { plural } = require('../calendar');
 const { lookFor } = require('../routine-look');
+const { missingScreenText } = require('../update-model');
 
 const RANGES = [7, 14, 30];
 
@@ -101,7 +102,7 @@ function renderJobs(root, data, jobs) {
 async function renderUsage(root, ctx) {
   const pane = root.createDiv({ cls: 'puls-pane' });
   if (!ctx.has('usage')) {
-    pane.createDiv({ cls: 'puls-muted puls-pane-placeholder', text: 'Ten Puls jeszcze nie liczy użycia. Zaktualizuj go w Ustawieniach.' });
+    pane.createDiv({ cls: 'puls-muted puls-pane-placeholder', text: missingScreenText('nie liczy jeszcze użycia', ctx.status) });
     return;
   }
   const days = ctx.state.days || 14;
