@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { parseArchive } = require('./inbox-archive');
 
-const FILE = fs.readFileSync(path.join(__dirname, 'testdata', 'archiwum.md'), 'utf8');
+const FILE = fs.readFileSync(path.join(__dirname, 'testdata', 'archiwum.md'), 'utf8').replace(/\r\n/g, '\n'); // git na Windowsie daje CRLF
 
 test('czyta wątki z prawdziwego archiwum', () => {
   const threads = parseArchive(FILE);
