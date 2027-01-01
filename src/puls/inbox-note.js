@@ -1,7 +1,8 @@
 'use strict';
 
 // Skrzynka zespołu czytana z notatki w vaulcie (Zadania/Skrzynka.md). Notatkę pisze rutyna
-// synchronizacji z repo claude-cron (scripts/inbox/inbox-pull.mjs); karta jej nie zmienia.
+// synchronizacji z repo claude-cron (scripts/inbox/inbox-pull.mjs); karta jej nie zmienia,
+// akcje wysyła do Pulsa.
 // Format pilnuje tam test roundtrip, a tu testdata/skrzynka.md — prawdziwy wynik tamtego kodu.
 
 const SECTIONS = {
@@ -48,18 +49,20 @@ function readBlocks(lines, [start, end]) {
 }
 
 const ID_LINE = /^%% (?:id:\S+ )?thread:(\S+) %%$/;
-const threadOf = (block) => block.body.map((l) => ID_LINE.exec(l.trim())).filter(Boolean).map((m) => m[1]).pop() || `linia-${block.line}`;
+const threadOf = (block) => block.body.map((l) => ID_LINE.exec(l.trim())).filter(Boolean).map((m) => m[1]).pop() || null;
 
 // Wiersz załącznika: „Pobierz — 📎 nazwa · rozmiar · mime”, po pobraniu link do pliku,
 // po wygaśnięciu adnotacja.
 function parseAttachment(line) {
-  if (!/%% att:\S+ %%\s*$/.test(line)) return null;
+  const marker = /%% att:(\S+) %%\s*$/.exec(line);
+  if (!marker) return null;
   const span = /<span class="os-att( os-att-gone)?">📎 (.*?)<\/span>/.exec(line);
   if (!span) return null;
   const link = /\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/.exec(line);
   // Nazwa może zawierać „ · ”, więc rozmiar rozpoznajemy po jednostce, nie po pozycji.
   const meta = /^(.*?) · (\d+(?:,\d+)? (?:B|kB|MB))(?: · .*)?$/.exec(span[2]);
   return {
+    id: marker[1],
     name: meta ? meta[1] : span[2],
     size: meta ? meta[2] : '',
     path: link ? link[1] : null,
@@ -102,16 +105,19 @@ function parseReceived(block, now) {
   const tag = /<span class="os-tag t-(task|query|reply|close)">(.*?)<\/span>/.exec(info);
   const meta = stripTags((/<span class="os-meta">(.*?)<\/span>/.exec(info) || [])[1] || '');
   const person = /@([^·]+?)\s*·/.exec(meta);
+  const checkbox = block.body.map((l) => /^- \[([ xX])\] (Zrobione|Zapoznane)\b/.exec(l)).filter(Boolean).pop();
+  const threadId = threadOf(block);
   return {
-    id: threadOf(block),
+    id: threadId || `linia-${block.line}`,
+    threadId,
+    closeLabel: checkbox ? checkbox[2] : 'Zapoznane',
     title: block.title,
     who: personName(person ? person[1] : ''),
     type: tag ? tag[2].replace(/^[^\p{L}]+/u, '') : 'wiadomość',
     at: parseNoteDate(meta, now),
     // Odhaczone w notatce, ale synchronizacja jeszcze tego nie wysłała.
-    isDone: block.body.some((l) => /^- \[[xX]\] (Zrobione|Zapoznane)\b/.test(l)),
+    isDone: Boolean(checkbox) && checkbox[1] !== ' ',
     messages: parseMessages(block.body),
-    line: block.line,
   };
 }
 
@@ -120,13 +126,12 @@ function parseSent(block, now) {
   const head = since ? since[1] : stripTags(block.title);
   const cut = head.lastIndexOf(' · @');
   return {
-    id: threadOf(block),
+    id: threadOf(block) || `linia-${block.line}`,
     title: (cut === -1 ? head : head.slice(0, cut)).replace(/^(?:📝|❓|💬|✅)\s*/u, ''),
     who: personName(cut === -1 ? '' : head.slice(cut + 3)),
     type: { '📝': 'zadanie', '❓': 'pytanie', '💬': 'odpowiedź', '✅': 'zamknięcie' }[[...head][0]] || 'wiadomość',
     at: parseNoteDate(since ? since[2] : '', now),
     text: block.body.filter((l) => !l.includes('class="os-wait') && !ID_LINE.test(l.trim())).join('\n').trim(),
-    line: block.line,
   };
 }
 
@@ -171,4 +176,4 @@ function personColor(name) {
   return COLORS[sum % COLORS.length];
 }
 
-module.exports = { parseInboxNote, parseNoteDate, openCount, isUnread, markSeen, waiting, personColor };
+module.exports = { parseInboxNote, parseNoteDate, openCount, isUnread, markSeen, waiting, personColor, personName, seenKey };

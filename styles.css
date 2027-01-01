@@ -445,6 +445,15 @@
 .puls-scope .puls-ui .puls-attachment { display: flex; align-items: center; gap: 8px; min-height: 31px; padding: 0 10px; border-radius: 10px; background: var(--puls-karta); font-size: 12px; }
 .puls-scope .puls-ui .puls-attachment-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .puls-scope .puls-ui .puls-attachment > .puls-muted { flex-shrink: 0; }
+.puls-scope .puls-ui .puls-attachment > .puls-btn { height: 24px; }
+.puls-scope .puls-ui .puls-reply { display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; width: 100%; padding: 4px 8px 8px; border: 1px solid var(--puls-kontrolka); border-radius: 12px; background: var(--puls-karta); }
+.puls-scope .puls-ui .puls-reply:focus-within { border-color: var(--puls-tekst3); }
+.puls-scope .puls-ui .puls-reply > .puls-input,
+.puls-scope .puls-ui .puls-reply > .puls-input:focus { min-height: 52px; padding: 8px 4px; border: none; border-radius: 0; background: transparent; }
+.puls-scope .puls-ui .puls-reply > .puls-attachment { background: var(--puls-kontrolka); }
+.puls-scope .puls-ui .puls-reply-bar { display: flex; align-items: center; }
+.puls-scope .puls-ui .puls-inbox-close { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.puls-scope .puls-ui .puls-inbox-close > .puls-muted { flex: 1 1 200px; }
 
 @keyframes puls-ring { to { transform: rotate(360deg); } }
 

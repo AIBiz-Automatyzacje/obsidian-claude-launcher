@@ -18,8 +18,9 @@ const { renderSchedule } = require('./screens/schedule');
 const { renderUsage } = require('./screens/usage');
 const { renderHistory } = require('./screens/history');
 const { renderInbox } = require('./screens/inbox');
-const { readInbox, isInboxPath } = require('./inbox-source');
+const { readInbox, isInboxPath, inboxSignature } = require('./inbox-source');
 const { openCount, markSeen } = require('./inbox-note');
+const { ACTION_TIMEOUT_MS, hostFromState } = require('./inbox-host');
 const { renderSettings } = require('./screens/settings');
 
 const VIEW_TYPE = 'puls-view';
@@ -96,6 +97,7 @@ class PulsView extends ItemView {
     this.lastCheckAt = 0;
     this.inbox = null;
     this.inboxSeq = 0;
+    this.localState = null;
     this.bodyOwner = null;
   }
 
@@ -162,7 +164,11 @@ class PulsView extends ItemView {
       return;
     }
     if (seq !== this.inboxSeq) return;
+    // Synchronizacja co minutę odświeża w notatce same „czeka 5 min”. Bez zmiany w sprawach
+    // nie przerysowujemy, żeby nie przeszkadzać w pisaniu odpowiedzi.
+    const isSame = inboxSignature(inbox) === inboxSignature(this.inbox);
     this.inbox = inbox;
+    if (isSame) return;
     if (this.screen !== 'inbox') {
       this.renderChrome(this.activeServer());
       return;
@@ -176,7 +182,26 @@ class PulsView extends ItemView {
     return servers.find((s) => s.id === this.puls.settings().active) || servers[0];
   }
 
+  // Skrzynka jest na tym komputerze, więc akcje idą zawsze do lokalnego Pulsa, także gdy
+  // karta pokazuje inny serwer.
+  localServer() {
+    return this.puls.servers().find((s) => s.id === LOCAL_ID);
+  }
+
+  inboxHost() {
+    return hostFromState(this.activeServer().id === LOCAL_ID ? this.state : this.localState);
+  }
+
+  async checkInboxHost() {
+    if (this.screen !== 'inbox' || this.activeServer().id === LOCAL_ID) return;
+    const server = this.localServer();
+    const before = JSON.stringify(this.inboxHost());
+    this.localState = await checkServer({ server, client: this.puls.clientFor(server), capabilityCache: this.puls.capabilities });
+    if (this.screen === 'inbox' && JSON.stringify(this.inboxHost()) !== before && !isEditing(this.bodyEl)) this.render();
+  }
+
   async refresh() {
+    this.checkInboxHost();
     // Jedno sprawdzenie naraz: wolny serwer nie może nawarstwić zapytań z interwału.
     if (this.checking) return this.checking;
     this.lastCheckAt = Date.now();
@@ -209,7 +234,8 @@ class PulsView extends ItemView {
   async switchServer(id) {
     await this.puls.saveSettings({ ...this.puls.settings(), active: id });
     this.state = { phase: 'checking' };
-    this.screenState = {};
+    // Skrzynka nie zależy od serwera, a w jej stanie są niewysłane odpowiedzi.
+    this.screenState = { inbox: this.screenState.inbox };
     this.params = {};
     this.signature = null;
     this.responses.clear();
@@ -224,6 +250,7 @@ class PulsView extends ItemView {
     this.params = params;
     this.responses.markStale();
     this.render();
+    this.checkInboxHost();
   }
 
   openServerMenu(evt) {
@@ -393,6 +420,8 @@ class PulsView extends ItemView {
       layout: this.layout,
       app: this.app,
       inbox: this.inbox,
+      inboxHost: this.inboxHost(),
+      inboxAction: (body) => createPulsApi(this.puls.clientFor(this.localServer(), { timeoutMs: ACTION_TIMEOUT_MS })).inboxAction(body),
       inboxSeen: () => this.puls.settings().inboxSeen || [],
       markInboxSeen: (item) => {
         const settings = this.puls.settings();

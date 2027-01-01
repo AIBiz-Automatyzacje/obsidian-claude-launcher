@@ -16,6 +16,7 @@ const ICONS = {
   inbox: icon(require('@hugeicons/core-free-icons/InboxIcon')),
   attachment: icon(require('@hugeicons/core-free-icons/Attachment01Icon')),
   open: icon(require('@hugeicons/core-free-icons/ArrowUpRight01Icon')),
+  download: icon(require('@hugeicons/core-free-icons/Download01Icon')),
   bot: icon(require('@hugeicons/core-free-icons/BotIcon')),
   settings: icon(require('@hugeicons/core-free-icons/SlidersHorizontalIcon')),
   ok: icon(require('@hugeicons/core-free-icons/CheckmarkCircle02Icon')),
