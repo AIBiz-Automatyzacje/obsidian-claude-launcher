@@ -45,7 +45,7 @@ function registerPuls(plugin) {
     },
     // Lokalny adres liczony przy każdym odczycie: port mógł się zmienić po reinstalacji.
     servers: () => buildServerList(readPulsSettings(plugin.settings.puls), findLocalInstance()),
-    clientFor: (server) => createPulsClient({ baseUrl: server.baseUrl, token: server.token }),
+    clientFor: (server, options = {}) => createPulsClient({ baseUrl: server.baseUrl, token: server.token, ...options }),
     async installPuls() {
       if (installing) return;
       installing = true;

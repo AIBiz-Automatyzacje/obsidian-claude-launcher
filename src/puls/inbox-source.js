@@ -1,7 +1,7 @@
 'use strict';
 
 // Skąd karta bierze Skrzynkę: notatka w vaulcie. Bez niej (kursant bez zespołu) karta nie
-// pokazuje ikony. Ekran nie potrzebuje więc ani Pulsa, ani połączenia z serwerem.
+// pokazuje ikony. Czytanie nie potrzebuje więc Pulsa; potrzebują go tylko akcje (inbox-host.js).
 
 const { parseInboxNote } = require('./inbox-note');
 
@@ -13,12 +13,12 @@ function candidates(vault) {
   return files.sort((a, b) => (b.path === DEFAULT_PATH) - (a.path === DEFAULT_PATH));
 }
 
-// Archiwum leży obok folderu z notatką (env-loader.mjs w claude-cron): <baza>/Zasoby/inbox-archive.
-function latestArchive(vault, notePath) {
+// Od najnowszego miesiąca. Archiwum leży obok folderu z notatką (env-loader.mjs w claude-cron): <baza>/Zasoby/inbox-archive.
+function archiveFiles(vault, notePath) {
   const base = notePath.split('/').slice(0, -2).join('/');
   const dir = `${base ? `${base}/` : ''}Zasoby/inbox-archive/`;
   const files = vault.getMarkdownFiles().filter((f) => f.path.startsWith(dir) && /\/\d{4}-\d{2}\.md$/.test(f.path));
-  return files.sort((a, b) => b.path.localeCompare(a.path))[0] || null;
+  return files.sort((a, b) => b.path.localeCompare(a.path));
 }
 
 // previous: poprzedni wynik. Notatka, która była Skrzynką i straciła znaczniki, ma to
@@ -27,10 +27,13 @@ async function readInbox(vault, previous) {
   for (const file of candidates(vault)) {
     const content = await vault.cachedRead(file);
     const parsed = parseInboxNote(content);
-    if (parsed) return { file, archive: latestArchive(vault, file.path), isBroken: false, ...parsed };
-    if (previous && previous.file.path === file.path) return { file, archive: null, isBroken: true, received: [], sent: [] };
+    if (parsed) return { file, archives: archiveFiles(vault, file.path), isBroken: false, ...parsed };
+    if (previous && previous.file.path === file.path) return { file, archives: [], isBroken: true, received: [], sent: [] };
   }
   return null;
 }
 
-module.exports = { readInbox, isInboxPath };
+// Pliki z vaulta wskazują na siebie nawzajem, więc do porównania bierzemy same ścieżki.
+const inboxSignature = (inbox) => inbox && JSON.stringify({ ...inbox, file: inbox.file.path, archives: inbox.archives.map((f) => f.path) });
+
+module.exports = { readInbox, isInboxPath, inboxSignature };

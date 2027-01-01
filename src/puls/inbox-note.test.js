@@ -33,11 +33,11 @@ test('załączniki: do pobrania, wygasły, pobrany', () => {
   const note = NOTE.replace(/>   - \[ \] Pobierz.*$/m, '>   - <span class="os-att">📎 a · b.pdf</span> [[Zasoby/inbox-zalaczniki/2027-01/a · b (ab).pdf|otwórz]] %% att:x1 %%');
   const before = parseInboxNote(NOTE, NOW).received[0].messages[0].attachments;
   assert.deepEqual(before, [
-    { name: 'brief-webinar.pdf', size: '240,0 kB', path: null, isGone: false },
-    { name: 'stary.zip', size: '100 B', path: null, isGone: true },
+    { id: 'x1', name: 'brief-webinar.pdf', size: '240,0 kB', path: null, isGone: false },
+    { id: 'x2', name: 'stary.zip', size: '100 B', path: null, isGone: true },
   ]);
   const [att] = parseInboxNote(note, NOW).received[0].messages[0].attachments;
-  assert.deepEqual(att, { name: 'a · b.pdf', size: '', path: 'Zasoby/inbox-zalaczniki/2027-01/a · b (ab).pdf', isGone: false });
+  assert.deepEqual(att, { id: 'x1', name: 'a · b.pdf', size: '', path: 'Zasoby/inbox-zalaczniki/2027-01/a · b (ab).pdf', isGone: false });
 });
 
 test('wysłane: tytuł z kropką w środku, adresat i treść', () => {
@@ -48,10 +48,11 @@ test('wysłane: tytuł z kropką w środku, adresat i treść', () => {
   ]);
 });
 
-test('numer linii wskazuje sprawę w notatce', () => {
-  const lines = NOTE.split('\n');
-  const inbox = parseInboxNote(NOTE, NOW);
-  for (const t of [...inbox.received, ...inbox.sent]) assert.ok(lines[t.line].includes(t.title));
+test('akcja sprawy: wątek i podpis jak w notatce', () => {
+  const { received } = parseInboxNote(NOTE, NOW);
+  assert.deepEqual(received.map((t) => [t.threadId, t.closeLabel]), [['a1', 'Zrobione'], ['b1', 'Zapoznane'], ['c1', 'Zapoznane']]);
+  const [broken] = parseInboxNote(NOTE.replace('%% id:a1 thread:a1 %%', ''), NOW).received;
+  assert.equal(broken.threadId, null);
 });
 
 test('kropka nowej sprawy: do otwarcia, wraca po kolejnej wiadomości, także gdy notatka zgubi „nowe”', () => {

@@ -53,6 +53,8 @@ function createPulsApi(client) {
     notifications: () => client.get('/api/settings/notifications'),
     setNotifications: (fields) => client.put('/api/settings/notifications', fields),
     pushNotificationsToServer: () => client.post('/api/settings/notifications/push-to-vps'),
+    // { action: 'reply' | 'close' | 'download', … } — opis w scripts/inbox/card-action.mjs.
+    inboxAction: (body) => client.post('/api/inbox/actions', body),
     inboxMembers: () => client.get('/api/inbox/members'),
     serverStatus: () => client.get('/api/vps/status'),
   };
