@@ -6,7 +6,7 @@
 const { MarkdownRenderer, Notice } = require('obsidian');
 const ui = require('../ui');
 const { formatShortDate } = require('../format');
-const { openCount, waiting, personColor } = require('../inbox-note');
+const { openCount, isUnread, waiting, personColor } = require('../inbox-note');
 
 function avatar(parent, { who, isMe, isAuto }, size) {
   const el = parent.createDiv({ cls: `puls-tile puls-person is-${size} is-${isMe || isAuto ? 'gray' : personColor(who)}` });
@@ -67,8 +67,8 @@ function renderMessage(parent, ctx, message) {
   for (const att of message.attachments) renderAttachment(body, ctx, att);
 }
 
-function renderThread(list, ctx, { key, item, sub, when, isStale, isNew, details }) {
-  const { expanded, seen } = ctx.state;
+function renderThread(list, ctx, { key, item, sub, when, isStale, isNew, onOpen, details }) {
+  const { expanded } = ctx.state;
   const isOpen = expanded.has(key);
   const el = list.createDiv({ cls: `puls-run${isOpen ? ' is-expanded' : ''}` });
   const row = el.createDiv({ cls: 'puls-item', attr: { role: 'button', 'aria-expanded': String(isOpen) } });
@@ -76,15 +76,13 @@ function renderThread(list, ctx, { key, item, sub, when, isStale, isNew, details
   const text = row.createDiv({ cls: 'puls-item-text' });
   const title = text.createDiv({ cls: 'puls-inbox-title' });
   title.createSpan({ cls: 'puls-item-title', text: item.title });
-  // Kropka znika po otwarciu: notatka zna „nowe” tylko z ostatniej synchronizacji.
-  const seenKey = `${key}:${item.messages ? item.messages.length : 0}`;
-  if (isOpen) seen.add(seenKey);
-  if (isNew && !seen.has(seenKey)) title.createSpan({ cls: 'puls-new-dot', attr: { 'aria-label': 'Nowa' } });
+  if (isNew && !isOpen) title.createSpan({ cls: 'puls-new-dot', attr: { 'aria-label': 'Nowa' } });
   text.createDiv({ cls: 'puls-item-sub', text: sub });
   row.createDiv({ cls: `puls-item-when${isStale ? ' is-attention' : ''}`, text: when });
   ui.icon(row, 'arrowDown', 14, `puls-faint puls-chevron${isOpen ? ' is-open' : ''}`);
   ui.activate(row, () => {
     if (isOpen) expanded.delete(key); else expanded.add(key);
+    if (!isOpen && onOpen) onOpen();
     ctx.rerender();
   });
   if (!isOpen) return;
@@ -110,7 +108,6 @@ function empty(list, title, note) {
 async function renderInbox(root, ctx) {
   const { inbox, state } = ctx;
   if (!state.expanded) state.expanded = new Set();
-  if (!state.seen) state.seen = new Set();
   const pane = root.createDiv({ cls: 'puls-pane puls-inbox' });
   if (inbox.isBroken) {
     pane.createDiv({ cls: 'puls-form-error', text: 'Nie umiem odczytać notatki Skrzynki, bo brakuje w niej znaczników sekcji.' });
@@ -129,7 +126,8 @@ async function renderInbox(root, ctx) {
       item,
       sub: `${item.who} · ${item.type}${item.isDone ? ' · odhaczone' : ''}`,
       when: item.at ? formatShortDate(item.at) : '',
-      isNew: item.isNew && !item.isDone,
+      isNew: isUnread(item, ctx.inboxSeen()),
+      onOpen: () => ctx.markInboxSeen(item),
       details: (box) => item.messages.forEach((m) => renderMessage(box, ctx, m)),
     });
   }

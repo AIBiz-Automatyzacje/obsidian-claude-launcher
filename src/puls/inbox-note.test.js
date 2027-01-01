@@ -4,18 +4,18 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { parseInboxNote, parseNoteDate, openCount, waiting, personColor } = require('./inbox-note');
+const { parseInboxNote, parseNoteDate, openCount, isUnread, markSeen, waiting, personColor } = require('./inbox-note');
 
 // Plik wygenerowany przez updateSkrzynkaFile z claude-cron (v2, 45569b3), nie pisany ręcznie.
 const NOTE = fs.readFileSync(path.join(__dirname, 'testdata', 'skrzynka.md'), 'utf8').replace(/\r\n/g, '\n'); // Windows w CI
 const NOW = new Date(2027, 0, 1, 23, 0);
 
-test('otrzymane: tytuł, osoba, typ, data i znak nowej sprawy', () => {
+test('otrzymane: tytuł, osoba, typ i data', () => {
   const { received } = parseInboxNote(NOTE, NOW);
-  assert.deepEqual(received.map((t) => [t.id, t.title, t.who, t.type, t.isNew]), [
-    ['a1', 'Grafika na webinar', 'Ola', 'zadanie', true],
-    ['b1', 'Kiedy nagrywamy odcinek?', 'Marek', 'pytanie', false],
-    ['c1', 'Lista gości podcastu', 'Ewa', 'pytanie', false],
+  assert.deepEqual(received.map((t) => [t.id, t.title, t.who, t.type]), [
+    ['a1', 'Grafika na webinar', 'Ola', 'zadanie'],
+    ['b1', 'Kiedy nagrywamy odcinek?', 'Marek', 'pytanie'],
+    ['c1', 'Lista gości podcastu', 'Ewa', 'pytanie'],
   ]);
   assert.equal(received[1].at.getFullYear(), 2026, 'grudzień czytany w styczniu to zeszły rok');
 });
@@ -52,6 +52,18 @@ test('numer linii wskazuje sprawę w notatce', () => {
   const lines = NOTE.split('\n');
   const inbox = parseInboxNote(NOTE, NOW);
   for (const t of [...inbox.received, ...inbox.sent]) assert.ok(lines[t.line].includes(t.title));
+});
+
+test('kropka nowej sprawy: do otwarcia, wraca po kolejnej wiadomości, także gdy notatka zgubi „nowe”', () => {
+  const { received } = parseInboxNote(NOTE.replace(/<span class="os-tag t-new">nowe<\/span> /, ''), NOW);
+  const [a, b] = received;
+  assert.equal(isUnread(a, []), true);
+  const seen = markSeen(['zamknieta:1'], a, received);
+  assert.deepEqual(seen, ['a1:3'], 'sprawy spoza notatki zapomniane');
+  assert.equal(isUnread(a, seen), false);
+  assert.equal(isUnread(b, seen), true);
+  assert.equal(isUnread({ ...a, messages: [...a.messages, {}] }, seen), true);
+  assert.equal(isUnread({ ...b, isDone: true }, []), false);
 });
 
 test('odhaczona sprawa nie liczy się do licznika', () => {

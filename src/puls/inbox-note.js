@@ -108,7 +108,6 @@ function parseReceived(block, now) {
     who: personName(person ? person[1] : ''),
     type: tag ? tag[2].replace(/^[^\p{L}]+/u, '') : 'wiadomość',
     at: parseNoteDate(meta, now),
-    isNew: info.includes('t-new'),
     // Odhaczone w notatce, ale synchronizacja jeszcze tego nie wysłała.
     isDone: block.body.some((l) => /^- \[[xX]\] (Zrobione|Zapoznane)\b/.test(l)),
     messages: parseMessages(block.body),
@@ -142,6 +141,17 @@ function parseInboxNote(content, now = new Date()) {
 
 const openCount = (inbox) => (inbox ? inbox.received.filter((t) => !t.isDone).length : 0);
 
+// „nowe” w notatce znika po minucie, przy następnej synchronizacji, więc kropkę liczymy sami:
+// jest do pierwszego otwarcia sprawy. Kolejna wiadomość zmienia klucz i kropka wraca.
+const seenKey = (item) => `${item.id}:${item.messages.length}`;
+const isUnread = (item, seen) => !item.isDone && !seen.includes(seenKey(item));
+
+// Zapominamy sprawy, których już nie ma, żeby data.json nie rósł bez końca.
+function markSeen(seen, item, received) {
+  const current = new Set(received.map(seenKey));
+  return [...new Set([...seen.filter((k) => current.has(k)), seenKey(item)])];
+}
+
 // Liczone z daty wysłania, nie z tekstu w notatce: ten starzeje się między synchronizacjami.
 function waiting(at, now = new Date()) {
   if (!at) return { text: 'czeka', isStale: false };
@@ -161,4 +171,4 @@ function personColor(name) {
   return COLORS[sum % COLORS.length];
 }
 
-module.exports = { parseInboxNote, parseNoteDate, openCount, waiting, personColor };
+module.exports = { parseInboxNote, parseNoteDate, openCount, isUnread, markSeen, waiting, personColor };

@@ -19,7 +19,7 @@ const { renderUsage } = require('./screens/usage');
 const { renderHistory } = require('./screens/history');
 const { renderInbox } = require('./screens/inbox');
 const { readInbox, isInboxPath } = require('./inbox-source');
-const { openCount } = require('./inbox-note');
+const { openCount, markSeen } = require('./inbox-note');
 const { renderSettings } = require('./screens/settings');
 
 const VIEW_TYPE = 'puls-view';
@@ -393,6 +393,12 @@ class PulsView extends ItemView {
       layout: this.layout,
       app: this.app,
       inbox: this.inbox,
+      inboxSeen: () => this.puls.settings().inboxSeen || [],
+      markInboxSeen: (item) => {
+        const settings = this.puls.settings();
+        const inboxSeen = markSeen(settings.inboxSeen || [], item, this.inbox ? this.inbox.received : []);
+        this.puls.saveSettings({ ...settings, inboxSeen }).catch((err) => console.error('[puls] zapis ustawień', err));
+      },
       // Właściciel treści Markdown: znika razem z ekranem.
       markdownOwner: () => owner,
       baseUrl: server.baseUrl,
