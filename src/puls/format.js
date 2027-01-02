@@ -66,17 +66,23 @@ function formatTime(value) {
   return d ? `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` : '–';
 }
 
-// „pt 18.12, 8:30” jak w makietach; najbliższe dni słowem: „dziś, 13:30”, „jutro, 8:30”.
-// Czas lokalny.
-function formatShortDate(value, now = new Date()) {
+// Dzień i godzina osobno (lista rutyn pokazuje je w dwóch liniach); najbliższe dni słowem.
+// Czas lokalny; null, gdy daty nie da się odczytać.
+function shortDateParts(value, now = new Date()) {
   const d = value instanceof Date ? value : parsePulsDate(value);
-  if (!d) return '–';
+  if (!d) return null;
   const time = formatTime(d);
   const isDay = (shift) => d.toDateString() === new Date(now.getFullYear(), now.getMonth(), now.getDate() + shift).toDateString();
-  if (isDay(0)) return `dziś, ${time}`;
-  if (isDay(1)) return `jutro, ${time}`;
-  if (isDay(-1)) return `wczoraj, ${time}`;
-  return `${WEEKDAY[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}, ${time}`;
+  if (isDay(0)) return { day: 'dziś', time };
+  if (isDay(1)) return { day: 'jutro', time };
+  if (isDay(-1)) return { day: 'wczoraj', time };
+  return { day: `${WEEKDAY[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`, time };
+}
+
+// „pt 18.12, 8:30” jak w makietach, „dziś, 13:30”, „jutro, 8:30”.
+function formatShortDate(value, now = new Date()) {
+  const parts = shortDateParts(value, now);
+  return parts ? `${parts.day}, ${parts.time}` : '–';
 }
 
 // „claude-sonnet-5-5” → „Sonnet”, „haiku” → „Haiku”; nieznana nazwa zostaje jak jest.
@@ -114,4 +120,4 @@ function resultText(stdout) {
   return result !== null ? result : String(stdout).trim();
 }
 
-module.exports = { formatTokens, formatDuration, formatClock, formatTime, parsePulsDate, formatRelative, formatShortDate, modelLabel, runTokens, resultText };
+module.exports = { formatTokens, formatDuration, formatClock, formatTime, parsePulsDate, formatRelative, shortDateParts, formatShortDate, modelLabel, runTokens, resultText };

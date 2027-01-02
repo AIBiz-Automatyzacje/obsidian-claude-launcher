@@ -36,6 +36,13 @@ test('formatShortDate: dziś i dzień tygodnia z datą (czas lokalny)', () => {
   assert.equal(f.formatShortDate(null, now), '–');
 });
 
+test('shortDateParts: dzień i godzina osobno, null bez daty', () => {
+  const now = new Date(2026, 11, 20, 15, 0);
+  assert.deepEqual(f.shortDateParts(new Date(2026, 11, 21, 8, 30), now), { day: 'jutro', time: '8:30' });
+  assert.deepEqual(f.shortDateParts(new Date(2027, 0, 4, 9, 0), now), { day: 'pon 04.01', time: '9:00' });
+  assert.equal(f.shortDateParts(null, now), null);
+});
+
 test('modelLabel: rodzina modelu z pełnej nazwy', () => {
   assert.deepEqual(['claude-sonnet-5-5', 'haiku', 'claude-opus-5-5[1m]', 'atrapa', ''].map(modelLabel), ['Sonnet', 'Haiku', 'Opus', 'atrapa', '–']);
 });

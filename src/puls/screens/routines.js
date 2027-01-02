@@ -11,7 +11,7 @@ const { describeCron, buildCron, DAY_SHORT, WEEK_ORDER, INTERVAL_MINUTES, defaul
 const { emptyForm, jobToForm, formToPayload, defaultNotifyMode, modelOptions } = require('../routine-form');
 const { describeStatus } = require('../run-status');
 const { DECIDE_RUNS, latestByJob, decisionsFor, renderDecide } = require('../decide');
-const { formatShortDate } = require('../format');
+const { formatShortDate, shortDateParts } = require('../format');
 const { runTitle } = require('../run-text');
 const { COLORS, COLOR_LABEL, KINDS, lookFor, formatLook } = require('../routine-look');
 
@@ -24,11 +24,23 @@ const TRIGGER_LABEL = {
   resume: 'Dokończony po starcie',
 };
 
-// Prawa strona pierwszej linii wiersza: kiedy rutyna ruszy.
-function whenLabel(job) {
-  if (!job.enabled) return 'wyłączona';
-  if (job.next_run) return formatShortDate(job.next_run);
-  return job.webhook_token ? 'na sygnał' : 'ręcznie';
+// Kolumna przed przełącznikiem: kiedy rutyna ruszy. Dwie linie jak po lewej (godzina przy
+// nazwie, dzień przy wyniku), żeby przełącznik stał równo pośrodku; stan bez terminu ma jedną.
+function renderNext(row, job, run) {
+  const next = row.createDiv({ cls: 'puls-item-next' });
+  if (run && run.status === 'running') {
+    ui.timer(next, run.started_at);
+    next.createDiv({ cls: 'puls-item-when', text: 'teraz' });
+    return;
+  }
+  const parts = job.enabled && job.next_run ? shortDateParts(job.next_run) : null;
+  if (parts) {
+    next.createDiv({ cls: 'puls-item-time', text: parts.time });
+    next.createDiv({ cls: 'puls-item-when', text: parts.day });
+    return;
+  }
+  const label = !job.enabled ? 'wyłączona' : job.webhook_token ? 'na sygnał' : 'ręcznie';
+  next.createDiv({ cls: 'puls-item-when', text: label });
 }
 
 function skillLabel(job) {
@@ -106,10 +118,7 @@ function renderRoutineRow(list, ctx, job, run, { isSelected }) {
   ui.tile(row, lookFor(job));
   const isRunning = Boolean(run && run.status === 'running');
   const text = row.createDiv({ cls: 'puls-item-text' });
-  const l1 = text.createDiv({ cls: 'puls-item-line' });
-  l1.createDiv({ cls: 'puls-item-name', text: job.name });
-  if (isRunning) ui.timer(l1, run.started_at);
-  else l1.createDiv({ cls: 'puls-item-when', text: whenLabel(job) });
+  text.createDiv({ cls: 'puls-item-name', text: job.name });
   const l2 = text.createDiv({ cls: 'puls-item-result' });
   if (run) {
     const { tone } = describeStatus(run.status);
@@ -118,6 +127,7 @@ function renderRoutineRow(list, ctx, job, run, { isSelected }) {
   } else {
     l2.createSpan({ text: 'Jeszcze nie działała' });
   }
+  renderNext(row, job, run);
 
   ui.toggle(row, {
     on: Boolean(job.enabled),
