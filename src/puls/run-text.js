@@ -4,7 +4,7 @@
 // i panelu dnia w Harmonogramie.
 
 const { describeStatus } = require('./run-status');
-const { formatShortDate, formatDuration, parsePulsDate } = require('./format');
+const { formatShortDate, formatDuration, formatTokens, modelLabel, runTokens, parsePulsDate } = require('./format');
 const { dayKey, longDayLabel } = require('./calendar');
 
 const TITLE_BY_STATUS = {
@@ -72,6 +72,17 @@ function noteFor(run) {
   return run.result_note || errorText(run.error_msg) || 'Brak notatki — zajrzyj do pełnego wyniku.';
 }
 
+// Jedna linia pod notatką: „2 min 5 s, Sonnet, 340K tokenów”. Nieznane wartości pomijamy.
+function runFacts(run) {
+  const ms = run.status === 'running' ? null : runDuration(run);
+  const tokens = runTokens(run);
+  return [
+    ms === null ? '' : formatDuration(ms),
+    run.model ? modelLabel(run.model) : '',
+    tokens === null || run.status === 'running' ? '' : `${formatTokens(tokens)} tokenów`,
+  ].filter(Boolean).join(', ');
+}
+
 // Historia dzieli przebiegi na dni (Figma M7). Grupy w kolejności pierwszego wystąpienia,
 // więc lista od najnowszych daje dni od najnowszego.
 function groupByDay(runs, now = new Date()) {
@@ -89,4 +100,4 @@ function groupByDay(runs, now = new Date()) {
   return [...groups.values()];
 }
 
-module.exports = { groupByDay, errorText, runTitle, runMeta, runDuration, noteFor };
+module.exports = { groupByDay, errorText, runTitle, runMeta, runDuration, runFacts, noteFor };

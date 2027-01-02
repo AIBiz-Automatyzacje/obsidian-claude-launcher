@@ -2,7 +2,8 @@
 
 // Liczby ekranu Użycie (Figma v4, M6): etykiety dni i limity konta. Czyste funkcje.
 
-const { parsePulsDate, formatShortDate } = require('./format');
+const { parsePulsDate, formatShortDate, shortDateParts } = require('./format');
+const { plural } = require('./calendar');
 
 // Co który dzień podpisać: przy 30 słupkach podpis pod każdym się nie mieści.
 function labelEvery(count) {
@@ -73,6 +74,28 @@ function limitRows(limits, hold, now = new Date()) {
   };
 }
 
+const HEADLINE = { five_hour: 'Limit 5 godzin jest wyczerpany', seven_day: 'Limit tygodniowy jest wyczerpany' };
+
+// Nagłówek ekranu: tylko gdy konto stoi, czyli okno jest pełne albo Puls wstrzymał kolejkę.
+// Przy kilku pełnych oknach liczy się to, które odnowi się najpóźniej.
+function limitHeadline(limits, hold, waiting = 0, now = new Date()) {
+  const { rows, hold: isHeld } = limitRows(limits, hold, now);
+  const windows = limits && Array.isArray(limits.windows) ? limits.windows : [];
+  const full = rows
+    .filter((row) => row.full)
+    .map((row) => ({ row, at: parsePulsDate((windows.find((w) => w.type === row.type) || {}).resets_at) }))
+    .sort((a, b) => (b.at || 0) - (a.at || 0))[0];
+  if (!full && !isHeld) return null;
+  const at = shortDateParts(isHeld ? hold.until : full.at, now);
+  return {
+    title: (full && HEADLINE[full.row.type]) || (full ? `Limit „${full.row.label}” jest wyczerpany` : 'Limit konta jest wyczerpany'),
+    sub: [
+      at ? `Odnowi się ${at.day} o ${at.time}.` : '',
+      isHeld && waiting ? `Do tego czasu ${waiting} ${plural(waiting, 'rutyna czeka', 'rutyny czekają', 'rutyn czeka')}.` : '',
+    ].filter(Boolean).join(' '),
+  };
+}
+
 // Zero z samych skryptów jest prawdziwe. Zero z rutyn Claude, których tokenów Puls nie zna,
 // to brak danych i ekran nie może pokazać go jako wyniku.
 function tokenCoverage({ jobs }) {
@@ -81,4 +104,4 @@ function tokenCoverage({ jobs }) {
   return { known, note: known ? '' : 'Przebiegi z tego okresu nie mają zapisanych tokenów.' };
 }
 
-module.exports = { labelEvery, dayLabels, windowLabel, limitRows, limitTone, tokenCoverage };
+module.exports = { labelEvery, dayLabels, windowLabel, limitRows, limitTone, limitHeadline, tokenCoverage };

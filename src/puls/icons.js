@@ -35,6 +35,7 @@ const ICONS = {
   webhook: icon(require('@hugeicons/core-free-icons/WebhookIcon')),
   close: icon(require('@hugeicons/core-free-icons/Cancel01Icon')),
   delete: icon(require('@hugeicons/core-free-icons/Delete02Icon')),
+  more: icon(require('@hugeicons/core-free-icons/MoreHorizontalIcon')),
   tick: icon(require('@hugeicons/core-free-icons/Tick02Icon')),
   offline: icon(require('@hugeicons/core-free-icons/WifiDisconnected01Icon')),
   local: icon(require('@hugeicons/core-free-icons/ComputerIcon')),

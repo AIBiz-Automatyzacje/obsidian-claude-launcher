@@ -31,26 +31,29 @@ async function fetchRuns(ctx, { filter, jobId, limit, showQuiet }) {
   return { ok: true, data: merged };
 }
 
-function renderFilters(root, ctx, jobs) {
+function renderFilters(root, ctx, jobs, failedRes) {
   const st = ctx.state;
   const box = root.createDiv({ cls: 'puls-filters' });
   const chips = box.createDiv({ cls: 'puls-chips' });
   for (const f of STATE_FILTERS) {
     if (f.capability && !ctx.has(f.capability)) continue;
-    ui.chip(chips, { label: f.label, active: st.filter === f.value, onClick: () => { st.filter = f.value; st.limit = PAGE; ctx.rerender(); } });
+    const failed = f.value === 'failed' && failedRes.ok ? failedRes.data.length : 0;
+    // Liczba przy „Nieudane” to długość listy, którą filtr pokaże, więc ma ten sam limit.
+    const count = failed > PAGE ? `${PAGE}+` : failed || undefined;
+    ui.chip(chips, { label: f.label, count, active: st.filter === f.value, onClick: () => { st.filter = f.value; st.limit = PAGE; ctx.rerender(); } });
   }
   ui.select(box, {
-    options: [{ value: '', label: 'Każda rutyna' }, ...jobs.map((j) => ({ value: String(j.id), label: j.name }))],
+    options: [{ value: '', label: 'Rutyna' }, ...jobs.map((j) => ({ value: String(j.id), label: j.name }))],
     value: st.jobId ? String(st.jobId) : '',
     cls: 'is-filter',
-    ariaLabel: 'Rutyna',
+    ariaLabel: 'Filtr rutyny',
     onChange: (v) => { st.jobId = v ? Number(v) : null; st.limit = PAGE; ctx.rerender(); },
   });
 }
 
 async function renderHistory(root, ctx) {
   const st = ctx.state;
-  // Wejście z „Cała historia” w szczegółach rutyny ustawia filtr rutyny raz.
+  // Wejście z „Wszystkie” w szczegółach rutyny ustawia filtr rutyny raz.
   if (ctx.params.jobId && st.fromParams !== ctx.params.jobId) {
     st.fromParams = ctx.params.jobId;
     st.jobId = Number(ctx.params.jobId);
@@ -68,14 +71,15 @@ async function renderHistory(root, ctx) {
   if (!st.expanded) st.expanded = new Set();
 
   const pane = root.createDiv({ cls: 'puls-pane' });
-  const [jobsRes, runsRes] = await Promise.all([
+  const [jobsRes, runsRes, failedRes] = await Promise.all([
     ctx.api.jobs(), fetchRuns(ctx, { filter: st.filter, jobId: st.jobId, limit: st.limit + 1, showQuiet: st.showQuiet }),
+    fetchRuns(ctx, { filter: 'failed', jobId: st.jobId, limit: PAGE + 1 }),
   ]);
   if (!ctx.isCurrent()) return;
   const jobs = jobsRes.ok ? jobsRes.data.filter((j) => !j.routine) : [];
   const byId = new Map((jobsRes.ok ? jobsRes.data : []).map((j) => [j.id, j]));
 
-  renderFilters(pane, ctx, jobs);
+  renderFilters(pane, ctx, jobs, failedRes);
 
   if (!runsRes.ok) {
     pane.createDiv({ cls: 'puls-form-error', text: `Nie pobrałem przebiegów: ${runsRes.message}` });

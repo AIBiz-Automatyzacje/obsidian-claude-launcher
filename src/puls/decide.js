@@ -1,14 +1,10 @@
 'use strict';
 
-// Pasek „N rutyn czeka na Ciebie” nad listą rutyn: te, których ostatni przebieg nie był
-// spokojny. W Historii go nie ma, bo tam problemy widać w samych wierszach.
+// Które rutyny czekają na reakcję (ostatni przebieg nie był spokojny) i podział listy
+// rutyn na grupy. Czyste funkcje: liczy z nich lista i licznik na pasku ekranów.
 
-const ui = require('./ui');
 const { describeStatus } = require('./run-status');
-const { formatShortDate } = require('./format');
 const { errorText } = require('./run-text');
-const { lookFor } = require('./routine-look');
-const { plural } = require('./calendar');
 
 // Ile ostatnich przebiegów rutyny wystarcza, żeby znaleźć rozstrzygnięty.
 const DECIDE_RUNS = 5;
@@ -41,31 +37,20 @@ function decisionTitle(run) {
   return run.result_note || d.label;
 }
 
-// Jeden pasek niezależnie od liczby rutyn (Figma v4, M1). Przy jednej „Zobacz” od razu ją
-// otwiera, przy kilku rozwija listę.
-function renderDecide(root, decisions, { isOpen, onToggle, onOpen }) {
-  if (!decisions.length) return null;
-  const card = ui.card(root, 'puls-decide');
-  const bar = card.createDiv({ cls: 'puls-decide-bar' });
-  const n = decisions.length;
-  const hasDanger = decisions.some(({ run }) => describeStatus(run.status).tone === 'danger');
-  ui.icon(bar, 'attention', 18, hasDanger ? 'is-danger' : 'is-attention');
-  const text = bar.createDiv({ cls: 'puls-item-text' });
-  const [{ job, run }] = decisions;
-  text.createDiv({ cls: 'puls-decide-title', text: n === 1 ? decisionTitle(run) : `${n} ${plural(n, 'rutyna czeka', 'rutyny czekają', 'rutyn czeka')} na Ciebie` });
-  text.createDiv({ cls: 'puls-item-sub', text: n === 1 ? `${job.name}, ${formatShortDate(run.started_at || run.finished_at)}` : decisions.map((d) => d.job.name).join(', ') });
-  ui.button(bar, { label: n > 1 && isOpen ? 'Zwiń' : 'Zobacz', onClick: () => (n === 1 ? onOpen(job, run) : onToggle()) });
-  if (n === 1 || !isOpen) return card;
-  for (const d of decisions) {
-    const row = card.createDiv({ cls: 'puls-item', attr: { role: 'button' } });
-    ui.activate(row, () => onOpen(d.job, d.run));
-    ui.tile(row, lookFor(d.job), 's');
-    const item = row.createDiv({ cls: 'puls-item-text' });
-    item.createDiv({ cls: `puls-item-title is-${describeStatus(d.run.status).tone}`, text: decisionTitle(d.run) });
-    item.createDiv({ cls: 'puls-item-sub', text: d.job.name });
-    row.createDiv({ cls: 'puls-item-when', text: formatShortDate(d.run.started_at || d.run.finished_at) });
+// Pure: grupy na ekranie Rutyn. Czekające na reakcję są pierwsze także w trakcie ponowienia,
+// a wyłączona rutyna nie czeka na nikogo. Każda rutyna jest dokładnie w jednej grupie.
+function groupRoutines(jobs, recentRuns) {
+  const last = latestByJob(recentRuns);
+  const decisions = new Map(decisionsFor(jobs.filter((j) => j.enabled), recentRuns).map((d) => [d.job.id, d.run]));
+  const groups = { needs: [], running: [], active: [], off: [] };
+  for (const job of jobs) {
+    const run = last.get(job.id);
+    const isRunning = Boolean(run && run.status === 'running');
+    if (decisions.has(job.id)) groups.needs.push({ job, run: isRunning ? run : decisions.get(job.id) });
+    else if (isRunning) groups.running.push({ job, run });
+    else (job.enabled ? groups.active : groups.off).push({ job, run });
   }
-  return card;
+  return groups;
 }
 
-module.exports = { DECIDE_RUNS, latestByJob, decisionsFor, decisionTitle, renderDecide };
+module.exports = { DECIDE_RUNS, latestByJob, decisionsFor, decisionTitle, groupRoutines };

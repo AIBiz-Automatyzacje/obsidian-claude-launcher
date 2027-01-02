@@ -1,6 +1,6 @@
 'use strict';
 
-// Siatka miesiąca dla ekranu Harmonogram (Figma 2a): tygodnie od poniedziałku, dni
+// Siatka miesiąca dla ekranu Kalendarz: tygodnie od poniedziałku, dni
 // sąsiednich miesięcy dopełniają pierwszy i ostatni tydzień. Czas lokalny.
 
 const MONTHS = ['Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec', 'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień'];
@@ -64,4 +64,4 @@ function groupPlanned(planned) {
   return [...byJob.values()];
 }
 
-module.exports = { groupPlanned, monthGrid, monthLabel, longDayLabel, dayKey, parseDayKey, plural, WEEK_HEADER, MONTHS_GENITIVE };
+module.exports = { groupPlanned, monthGrid, monthLabel, longDayLabel, dayKey, parseDayKey, plural, WEEK_HEADER, MONTHS, MONTHS_GENITIVE };

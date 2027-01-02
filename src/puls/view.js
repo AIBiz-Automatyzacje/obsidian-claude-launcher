@@ -1,7 +1,7 @@
 'use strict';
 
-// Karta Pulsa w Obsidianie: pasek ikon bez podpisów (podpowiedź po najechaniu), nagłówek
-// z przełącznikiem serwera i stanem, treść ekranu. Makiety: Figma, strona „v4 — propozycja”.
+// Karta Pulsa w Obsidianie: pasek ikon z podpisami i licznikami, nagłówek z przełącznikiem
+// serwera i główną akcją ekranu, treść ekranu. Makiety: Figma, strona „v4 × ux-playbook”.
 
 const { Component, ItemView, Menu, Modal, Setting } = require('obsidian');
 const ui = require('./ui');
@@ -12,6 +12,7 @@ const { swapBody, isEditing } = require('./swap');
 const { addServer, removeServer, LOCAL_ID } = require('./servers');
 const { createPulsApi } = require('./api');
 const { layoutFor } = require('./layout');
+const { DECIDE_RUNS, groupRoutines } = require('./decide');
 const { plural } = require('./calendar');
 const { renderRoutines } = require('./screens/routines');
 const { renderSchedule } = require('./screens/schedule');
@@ -31,7 +32,7 @@ const INBOX_DELAY_MS = 300;
 
 const SCREENS = [
   { id: 'routines', label: 'Rutyny', icon: 'routines', render: renderRoutines },
-  { id: 'schedule', label: 'Harmonogram', icon: 'schedule', render: renderSchedule },
+  { id: 'schedule', label: 'Kalendarz', icon: 'schedule', render: renderSchedule },
   { id: 'usage', label: 'Użycie', icon: 'usage', render: renderUsage },
   { id: 'history', label: 'Historia', icon: 'history', render: renderHistory },
   // Skrzynka czyta notatkę z vaulta, więc działa też bez Pulsa; ikona tylko, gdy notatka jest.
@@ -99,6 +100,7 @@ class PulsView extends ItemView {
     this.inboxSeq = 0;
     this.localState = null;
     this.bodyOwner = null;
+    this.needsCount = 0;
   }
 
   getViewType() { return VIEW_TYPE; }
@@ -217,6 +219,7 @@ class PulsView extends ItemView {
           this.signature = signature;
           this.responses.clear();
           this.render();
+          this.loadNeedsCount();
           return;
         }
         this.renderStatus();
@@ -226,9 +229,30 @@ class PulsView extends ItemView {
         this.signature = signature;
         this.responses.clear();
         this.render();
+        this.loadNeedsCount();
       })
       .finally(() => { this.checking = null; });
     return this.checking;
+  }
+
+  // Licznik na ikonie Rutyn ma być prawdziwy także na innych ekranach, więc nie czeka na
+  // wejście w listę. Te same zapytania ma lista, zwykle odpowiada na nie pamięć.
+  async loadNeedsCount() {
+    const server = this.activeServer();
+    if (this.state.phase !== 'online') {
+      this.setNeedsCount(0);
+      return;
+    }
+    const api = createPulsApi(this.responses.wrap(this.puls.clientFor(server)));
+    const [jobs, recent] = await Promise.all([api.jobs(), api.recentRuns(DECIDE_RUNS)]);
+    if (!jobs.ok || !recent.ok || server.id !== this.activeServer().id) return;
+    this.setNeedsCount(groupRoutines(jobs.data.filter((j) => !j.routine), recent.data).needs.length);
+  }
+
+  setNeedsCount(count) {
+    if (count === this.needsCount) return;
+    this.needsCount = count;
+    if (this.badges) this.renderBadges();
   }
 
   async switchServer(id) {
@@ -239,6 +263,7 @@ class PulsView extends ItemView {
     this.params = {};
     this.signature = null;
     this.responses.clear();
+    this.setNeedsCount(0);
     this.render();
     // Trwające sprawdzenie dotyczy poprzedniego serwera — jego wynik i tak odpada.
     this.checking = null;
@@ -286,7 +311,7 @@ class PulsView extends ItemView {
     const key = JSON.stringify([this.screen, server.id, server.name, Boolean(this.inbox)]);
     this.root.toggleClass('is-wide', this.layout === 'wide');
     if (key === this.chromeKey) {
-      this.renderBadge();
+      this.renderBadges();
       this.renderStatus();
       return;
     }
@@ -294,35 +319,52 @@ class PulsView extends ItemView {
     // Ikona Skrzynki pojawia się po odczycie notatki; treść ekranu ma to przeżyć.
     const body = this.bodyEl;
     const keepsBody = Boolean(body) && this.bodyScreen === this.screen;
+    const actions = this.actionsEl;
     this.root.empty();
     this.renderRail();
     const main = this.root.createDiv({ cls: 'puls-main' });
     this.renderHeader(main);
-    if (keepsBody) main.appendChild(body);
-    else this.bodyKey = null;
+    if (keepsBody) {
+      this.actionsEl.replaceWith(actions);
+      this.actionsEl = actions;
+      main.appendChild(body);
+    } else {
+      this.bodyKey = null;
+      this.root.removeClass('is-sub');
+    }
     this.bodyEl = keepsBody ? body : main.createDiv({ cls: 'puls-body' });
   }
 
   renderRail() {
     const rail = this.root.createDiv({ cls: 'puls-rail' });
-    this.badgeEl = null;
+    this.badges = {};
     for (const screen of SCREENS) {
       if (screen.id === 'inbox' && !this.inbox) continue;
-      const btn = rail.createEl('button', { cls: 'puls-rail-btn', attr: { 'aria-label': screen.label, 'data-tooltip-position': 'right' } });
+      const btn = rail.createEl('button', { cls: 'puls-rail-btn' });
       if (screen.id === this.screen) btn.addClass('is-active');
       ui.icon(btn, screen.icon, 20);
       btn.addEventListener('click', () => this.navigate(screen.id));
-      if (screen.id === 'inbox') this.badgeEl = btn.createSpan({ cls: 'puls-badge' });
+      btn.createSpan({ cls: 'puls-rail-label', text: screen.label });
+      if (screen.id === 'inbox' || screen.id === 'routines') this.badges[screen.id] = { btn, label: screen.label, el: btn.createSpan({ cls: 'puls-badge' }) };
     }
-    this.renderBadge();
+    this.renderBadges();
   }
 
-  renderBadge() {
-    if (!this.badgeEl) return;
-    const count = openCount(this.inbox);
-    this.badgeEl.setText(count > 99 ? '99+' : String(count));
-    this.badgeEl.toggleClass('is-hidden', !count);
-    this.badgeEl.parentElement.setAttr('aria-label', count ? `Skrzynka, ${count} ${plural(count, 'sprawa', 'sprawy', 'spraw')}` : 'Skrzynka');
+  renderBadges() {
+    const inbox = openCount(this.inbox);
+    const needs = this.needsCount;
+    this.renderBadge('routines', needs, plural(needs, 'rutyna czeka', 'rutyny czekają', 'rutyn czeka'));
+    this.renderBadge('inbox', inbox, plural(inbox, 'sprawa', 'sprawy', 'spraw'));
+  }
+
+  renderBadge(id, count, unit) {
+    const badge = this.badges[id];
+    if (!badge) return;
+    badge.el.setText(count > 99 ? '99+' : String(count));
+    badge.el.toggleClass('is-hidden', !count);
+    // Bez licznika wystarcza widoczny podpis, a `aria-label` dokładałby dymek Obsidiana.
+    if (count) badge.btn.setAttr('aria-label', `${badge.label}, ${count} ${unit}`);
+    else badge.btn.removeAttribute('aria-label');
   }
 
   renderHeader(main) {
@@ -333,22 +375,20 @@ class PulsView extends ItemView {
     switcher.createSpan({ cls: 'puls-switcher-name', text: server.name });
     ui.icon(switcher, 'arrowDown', 14, 'puls-faint');
     switcher.addEventListener('click', (evt) => this.openServerMenu(evt));
-    const screen = SCREENS.find((s) => s.id === this.screen) || SCREENS[0];
-    top.createDiv({ cls: 'puls-top-title', text: screen.label });
-    top.createDiv({ cls: 'puls-spacer' });
     this.statusEl = top.createDiv({ cls: 'puls-conn' });
+    top.createDiv({ cls: 'puls-spacer' });
+    this.actionsEl = top.createDiv({ cls: 'puls-top-actions' });
     this.renderStatus();
   }
 
   renderStatus() {
     if (!this.statusEl) return;
-    const { phase, status } = this.state;
+    const { phase } = this.state;
     const label = PHASE_LABEL[phase] || phase;
     this.dotEl.className = `puls-dot is-${phase}`;
     this.dotEl.setAttr('aria-label', label);
-    // Gdy wszystko działa, kropka wystarcza; tekst mówi tylko o tym, co się dzieje.
-    const running = phase === 'online' && status ? (status.current_runs || []).length : 0;
-    this.statusEl.setText(phase !== 'online' ? label : running ? `${running} ${plural(running, 'przebieg', 'przebiegi', 'przebiegów')} w toku` : '');
+    // Gdy wszystko działa, kropka wystarcza, a trwające przebiegi widać na liście rutyn.
+    this.statusEl.setText(phase !== 'online' ? label : '');
   }
 
   render() {
@@ -374,7 +414,10 @@ class PulsView extends ItemView {
     const mounted = [];
     const owner = new Component();
     owner.load();
-    const ctx = this.screenContext(server, screen, seq, mounted, owner);
+    const actions = this.root.ownerDocument.createElement('div');
+    actions.className = 'puls-top-actions';
+    const chrome = { actions, isSub: false };
+    const ctx = this.screenContext(server, screen, seq, mounted, owner, chrome);
     // Nowy ekran na wolnym łączu: zamiast zamarłej starej treści napis. Ten sam ekran
     // zostaje na widoku, dopóki nie ma nowych danych.
     const loading = window.setTimeout(() => {
@@ -382,6 +425,7 @@ class PulsView extends ItemView {
       this.bodyEl.empty();
       this.bodyEl.createDiv({ cls: 'puls-muted puls-pane-placeholder', text: 'Wczytuję…' });
       this.bodyKey = null;
+      this.showActions(null);
     }, LOADING_DELAY_MS);
     screen.render(body, ctx).catch((err) => {
       // Ekran zwraca błędy API jako tekst; tu trafia tylko błąd programisty.
@@ -390,18 +434,28 @@ class PulsView extends ItemView {
     }).then(() => {
       window.clearTimeout(loading);
       if (seq !== this.renderSeq) { owner.unload(); return; }
-      this.showBody(body, key, owner);
+      this.showBody(body, key, owner, chrome);
       for (const fn of mounted) fn();
     });
   }
 
-  showBody(body, key, owner = null) {
+  // Nagłówek zmienia się razem z treścią: główna akcja ekranu, a na podekranie (szczegóły
+  // rutyny, otwarta sprawa) cały znika, bo podekran ma własny pasek z powrotem.
+  showActions(chrome) {
+    this.root.toggleClass('is-sub', Boolean(chrome && chrome.isSub));
+    if (!chrome) { this.actionsEl.empty(); return; }
+    this.actionsEl.replaceWith(chrome.actions);
+    this.actionsEl = chrome.actions;
+  }
+
+  showBody(body, key, owner = null, chrome = null) {
     if (this.bodyOwner) this.bodyOwner.unload();
     this.bodyOwner = owner;
     swapBody(this.bodyEl, body, { keepPosition: key !== null && key === this.bodyKey });
     this.bodyEl = body;
     this.bodyKey = key;
     this.bodyScreen = this.screen;
+    this.showActions(chrome);
   }
 
   async onClose() {
@@ -409,7 +463,7 @@ class PulsView extends ItemView {
     this.bodyOwner = null;
   }
 
-  screenContext(server, screen, seq, mounted, owner) {
+  screenContext(server, screen, seq, mounted, owner, chrome) {
     const capabilities = this.state.capabilities;
     if (!this.screenState[screen.id]) this.screenState[screen.id] = {};
     return {
@@ -418,6 +472,10 @@ class PulsView extends ItemView {
       state: this.screenState[screen.id],
       params: this.params,
       layout: this.layout,
+      // Miejsce w nagłówku na główną akcję ekranu.
+      topActions: chrome.actions,
+      // Podekran z własnym paskiem „‹ wstecz”: nagłówek karty znika.
+      asSubscreen: () => { chrome.isSub = true; },
       app: this.app,
       inbox: this.inbox,
       inboxHost: this.inboxHost(),

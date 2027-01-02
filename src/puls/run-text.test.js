@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { runTitle, runMeta, runDuration, noteFor, groupByDay } = require('./run-text');
+const { runTitle, runMeta, runDuration, runFacts, noteFor, groupByDay } = require('./run-text');
 
 test('runTitle: notatka, potem stan, potem błąd', () => {
   assert.equal(runTitle({ status: 'success', result_note: '3 maile do odpowiedzi' }), '3 maile do odpowiedzi');
@@ -51,4 +51,11 @@ test('groupByDay: dziś, wczoraj, dalej pełna data; czekający liczy się od we
 
 test('runTitle: cichy przebieg bez notatki', () => {
   assert.equal(runTitle({ status: 'quiet' }), 'Nic nowego');
+});
+
+test('runFacts: czas, model i tokeny, bez nieznanych wartości', () => {
+  const run = { status: 'success', started_at: '2027-01-02T08:00:00Z', finished_at: '2027-01-02T08:02:05Z' };
+  assert.equal(runFacts({ ...run, model: 'claude-sonnet-5-6', input_tokens: 300000, output_tokens: 40000 }), '2 min 5 s, Sonnet, 340K tokenów');
+  assert.equal(runFacts(run), '2 min 5 s');
+  assert.equal(runFacts({ status: 'queued' }), '');
 });

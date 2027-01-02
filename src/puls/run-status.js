@@ -20,4 +20,10 @@ function describeStatus(status) {
   return STATUS[status] || { label: String(status || 'nieznany'), icon: 'clock', tone: 'calm' };
 }
 
-module.exports = { STATUS, describeStatus };
+// Znak stanu dostaje tylko przebieg, który się nie udał, trwa albo czeka. Przy każdym
+// udanym byłby szumem.
+function hasStatusIcon(run) {
+  return run.status === 'running' || run.status === 'queued' || describeStatus(run.status).tone !== 'calm';
+}
+
+module.exports = { STATUS, describeStatus, hasStatusIcon };
