@@ -6,7 +6,7 @@
 
 const FOCUSABLE = 'button, input, select, textarea, a, [tabindex]';
 // Przewijane elementy wewnątrz ekranu (poza samym ekranem).
-const SCROLLERS = '.puls-day-panel, .puls-full-text';
+const SCROLLERS = '.puls-full-text';
 
 const label = (el) => `${el.tagName}|${el.getAttribute('aria-label') || ''}|${el.tagName === 'BUTTON' ? el.textContent : ''}`;
 

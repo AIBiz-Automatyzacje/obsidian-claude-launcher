@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fc = require('fast-check');
-const { dayLabels, limitRows, limitTone, tokenCoverage } = require('./usage-model');
+const { dayLabels, limitRows, limitTone, limitHeadline, tokenCoverage } = require('./usage-model');
 
 test('dayLabels: 14 dni podpisane wszystkie, 30 co piąty i dziś', () => {
   const days = (n) => Array.from({ length: n }, (_, i) => ({ date: `2026-12-${String(i + 1).padStart(2, '0')}` }));
@@ -67,4 +67,21 @@ test('tokenCoverage: zero ze skryptów jest prawdziwe, zero z nieznanych tokenó
   const none = tokenCoverage({ jobs: [script, unknown] });
   assert.equal(none.known, false);
   assert.match(none.note, /nie mają zapisanych tokenów/);
+});
+
+test('limitHeadline: tylko gdy konto stoi, z porą odnowienia i liczbą czekających', () => {
+  const now = new Date(2027, 0, 2, 10, 0);
+  const at = (d, h) => new Date(2027, 0, d, h).toISOString();
+  const five = { type: 'five_hour', percent: 100, resets_at: at(2, 15) };
+  const week = { type: 'seven_day', percent: 61, resets_at: at(4, 8) };
+  assert.equal(limitHeadline({ windows: [{ ...five, percent: 40 }, week] }, null, 2, now), null);
+  assert.equal(limitHeadline(null, null, 0, now), null);
+  assert.deepEqual(limitHeadline({ windows: [five, week] }, { until: at(2, 15) }, 2, now), {
+    title: 'Limit 5 godzin jest wyczerpany', sub: 'Odnowi się dziś o 15:00. Do tego czasu 2 rutyny czekają.',
+  });
+  // Oba okna pełne: konto ruszy dopiero po tym późniejszym.
+  assert.deepEqual(limitHeadline({ windows: [five, { ...week, percent: 100 }] }, null, 2, now), {
+    title: 'Limit tygodniowy jest wyczerpany', sub: 'Odnowi się pon 04.01 o 8:00.',
+  });
+  assert.equal(limitHeadline(null, { until: at(2, 15) }, 0, now).title, 'Limit konta jest wyczerpany');
 });

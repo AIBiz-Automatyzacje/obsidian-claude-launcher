@@ -1,34 +1,35 @@
 'use strict';
 
-// Ekran Użycie (Figma v4, M6): zakres 7/14/30 dni, tokeny z wykresem, limity konta (gdy
-// Puls je zna — krok 5) i rutyny z udziałem w zużyciu. Same tokeny w K/M/B, bez dolarów.
+// Ekran Użycie: limity konta (gdy Puls je zna), tokeny z wykresem i rutyny, które zużywają
+// najwięcej. Zakres 7/14/30 dni jest w nagłówku karty. Same tokeny w K/M/B, bez dolarów.
 
 const ui = require('../ui');
 const { formatTokens, formatDuration, modelLabel } = require('../format');
-const { dayLabels, limitRows, limitTone, tokenCoverage } = require('../usage-model');
+const { dayLabels, limitRows, limitTone, limitHeadline, tokenCoverage } = require('../usage-model');
 const { plural } = require('../calendar');
 const { lookFor } = require('../routine-look');
 const { missingScreenText } = require('../update-model');
 
 const RANGES = [7, 14, 30];
 
+const TOKENS_HINT = 'Tokeny, które model czyta (razem z pamięcią podręczną) i które pisze. Przy subskrypcji liczą się do limitów konta, nie do rachunku.';
+
+function group(root, label, hint) {
+  const box = root.createDiv({ cls: 'puls-group' });
+  const el = box.createDiv({ cls: 'puls-group-label', text: label });
+  if (hint) { el.setAttr('aria-label', hint); el.addClass('has-hint'); }
+  return box;
+}
+
 function renderTotals(root, data) {
-  const { totals, days } = data;
+  const { totals } = data;
   const coverage = tokenCoverage(data);
-  const tokens = (n) => (coverage.known ? formatTokens(n) : '–');
-  const card = ui.card(root, 'puls-section-card puls-totals');
-  card.createDiv({ cls: 'puls-muted', text: `Tokeny w ${days} dni` });
-  card.createDiv({ cls: 'puls-total', text: tokens(totals.period_tokens) });
+  const card = ui.card(group(root, 'Tokeny', TOKENS_HINT), 'puls-section-card puls-totals');
+  card.createDiv({ cls: 'puls-total', text: coverage.known ? formatTokens(totals.period_tokens) : '–' });
+  const runs = `${totals.runs} ${plural(totals.runs, 'przebieg', 'przebiegi', 'przebiegów')}`;
+  const avg = totals.avg_duration_ms === null ? '' : `, średnio ${formatDuration(totals.avg_duration_ms)}`;
+  card.createDiv({ cls: 'puls-muted', text: `${runs}${avg}.${coverage.known ? ` Dziś ${formatTokens(totals.today_tokens)}.` : ''}` });
   if (coverage.note) card.createDiv({ cls: 'puls-muted', text: coverage.note });
-  const row = card.createDiv({ cls: 'puls-total-side' });
-  const side = (label, value) => {
-    const el = row.createDiv({ cls: 'puls-inline' });
-    el.createSpan({ cls: 'puls-muted', text: label });
-    el.createSpan({ cls: 'puls-num', text: value });
-  };
-  side('Dziś', tokens(totals.today_tokens));
-  side('Przebiegi', String(totals.runs));
-  side('Średni czas', totals.avg_duration_ms === null ? '–' : formatDuration(totals.avg_duration_ms));
   renderChart(card, data);
 }
 
@@ -47,19 +48,16 @@ function renderChart(card, data) {
   });
 }
 
-// Okna limitu konta (5 h, tydzień, tydzień per model) z ostatniego przebiegu i ewentualne
-// wstrzymanie kolejki. Bez odczytu karta znika — Puls sprzed kroku 5 albo brak przebiegów.
+// Okna limitu konta (5 h, tydzień, tydzień per model) z ostatniego przebiegu. Bez odczytu
+// karta znika: Puls sprzed kroku 5 albo brak przebiegów. Termin resetu i wiek odczytu są
+// w dymkach, a w treści tylko wtedy, gdy procentu nie znamy.
 function renderLimits(root, data) {
-  const { rows, readAt, hold } = limitRows(data.limits, data.hold);
-  if (!rows.length && !hold) return;
-  const card = ui.card(root, 'puls-section-card');
-  const title = card.createDiv({ cls: 'puls-bar' });
-  title.createDiv({ cls: 'puls-h3', text: 'Limity konta' });
-  title.createDiv({ cls: 'puls-spacer' });
-  if (readAt) title.createSpan({ cls: 'puls-muted', text: readAt });
-  if (hold) card.createDiv({ cls: 'puls-limit-hold', text: hold });
+  const { rows, readAt } = limitRows(data.limits, data.hold);
+  if (!rows.length) return;
+  const card = ui.card(group(root, 'Limity konta', readAt), 'puls-section-card');
   for (const limit of rows) {
     const row = card.createDiv({ cls: 'puls-limit' });
+    if (limit.note) row.setAttr('aria-label', limit.note);
     const head = row.createDiv({ cls: 'puls-bar' });
     head.createSpan({ text: limit.label });
     head.createDiv({ cls: 'puls-spacer' });
@@ -67,7 +65,7 @@ function renderLimits(root, data) {
     head.createSpan({ cls: `puls-num is-${tone}`, text: limit.percent === null ? '–' : `${limit.percent}%` });
     const bar = row.createDiv({ cls: 'puls-limit-bar' });
     bar.createDiv({ cls: `puls-limit-fill is-${tone}`, attr: { style: `width: ${limit.percent || 0}%` } });
-    if (limit.note) row.createDiv({ cls: 'puls-muted', text: limit.note });
+    if (limit.note && limit.percent === null) row.createDiv({ cls: 'puls-muted', text: limit.note });
   }
 }
 
@@ -78,25 +76,27 @@ function jobDetail(job) {
   return `${runs}, ${modelLabel(job.model)}`;
 }
 
-function renderJobs(root, data, jobs) {
+const TOP_JOBS = 3;
+
+// Trzy rutyny, które zużywają najwięcej; reszta i szczegóły (przebiegi, model) po rozwinięciu.
+function renderJobs(root, ctx, data, jobs) {
   if (!data.jobs.length) return;
   const byId = new Map(jobs.map((j) => [j.id, j]));
+  const isOpen = Boolean(ctx.state.allJobs);
   const total = (job) => (job.has_tokens ? job.input + job.output : 0);
-  const top = Math.max(...data.jobs.map(total), 1);
-  const card = ui.card(root, 'puls-list');
-  for (const job of data.jobs) {
-    const look = lookFor(byId.get(job.job_id) || job);
+  const sorted = [...data.jobs].sort((a, b) => total(b) - total(a));
+  const card = ui.card(group(root, 'Najwięcej zużywają'), 'puls-list');
+  for (const job of isOpen ? sorted : sorted.slice(0, TOP_JOBS)) {
     const row = card.createDiv({ cls: 'puls-item is-static' });
-    ui.tile(row, look, 's');
+    ui.tile(row, lookFor(byId.get(job.job_id) || job), 's');
     const text = row.createDiv({ cls: 'puls-item-text' });
-    text.createDiv({ cls: 'puls-item-name', text: job.name });
-    text.createDiv({ cls: 'puls-item-sub', text: jobDetail(job) });
-    if (job.has_tokens) {
-      row.setAttr('aria-label', `Wejście ${formatTokens(job.input)}, wyjście ${formatTokens(job.output)}`);
-      row.createDiv({ cls: 'puls-share' }).createDiv({ cls: `puls-share-fill is-${look.color}`, attr: { style: `width: ${(total(job) / top) * 100}%` } });
-    }
-    row.createDiv({ cls: 'puls-num puls-share-value', text: job.has_tokens ? formatTokens(total(job)) : '—' });
+    text.createDiv({ cls: 'puls-item-title', text: job.name });
+    if (isOpen) text.createDiv({ cls: 'puls-item-sub', text: jobDetail(job) });
+    else row.setAttr('aria-label', jobDetail(job));
+    row.createDiv({ cls: 'puls-num', text: job.has_tokens ? formatTokens(total(job)) : '—' });
   }
+  const n = sorted.length;
+  ui.foldRow(card, { label: isOpen ? 'Zwiń' : n > TOP_JOBS ? `Wszystkie rutyny, ${n}` : 'Szczegóły', isOpen, onClick: () => { ctx.state.allJobs = !isOpen; ctx.rerender(); } });
 }
 
 async function renderUsage(root, ctx) {
@@ -106,7 +106,7 @@ async function renderUsage(root, ctx) {
     return;
   }
   const days = ctx.state.days || 14;
-  ui.segmented(pane, { options: RANGES.map((n) => ({ value: n, label: `${n} dni` })), value: days, onChange: (n) => { ctx.state.days = n; ctx.rerender(); } });
+  ui.segmented(ctx.topActions, { options: RANGES.map((n) => ({ value: n, label: `${n} dni` })), value: days, onChange: (n) => { ctx.state.days = n; ctx.rerender(); } });
 
   const [res, jobsRes] = await Promise.all([ctx.api.usage(days), ctx.api.jobs()]);
   if (!ctx.isCurrent()) return;
@@ -114,10 +114,15 @@ async function renderUsage(root, ctx) {
     pane.createDiv({ cls: 'puls-form-error', text: `Nie pobrałem użycia: ${res.message}` });
     return;
   }
-  renderTotals(pane, res.data);
+  const headline = limitHeadline(res.data.limits, res.data.hold, ctx.status ? ctx.status.queue_length : 0);
+  if (headline) {
+    const head = pane.createDiv({ cls: 'puls-heading' });
+    head.createDiv({ cls: 'puls-h1', text: headline.title });
+    if (headline.sub) head.createDiv({ cls: 'puls-muted', text: headline.sub });
+  }
   renderLimits(pane, res.data);
-  renderJobs(pane, res.data, jobsRes.ok ? jobsRes.data : []);
-  pane.createDiv({ cls: 'puls-hint', text: 'Wejście to tokeny, które model czyta (razem z pamięcią podręczną), a wyjście to tokeny, które pisze. Przy subskrypcji liczą się do limitów konta, nie do rachunku.' });
+  renderTotals(pane, res.data);
+  renderJobs(pane, ctx, res.data, jobsRes.ok ? jobsRes.data : []);
 }
 
 module.exports = { renderUsage };

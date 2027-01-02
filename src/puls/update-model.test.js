@@ -2,14 +2,14 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { updateView, canUpdateFromPanel, missingScreenText } = require('./update-model');
+const { updateView, updateHeadline, telegramState, canUpdateFromPanel, missingScreenText } = require('./update-model');
 
 const BASE = { can_update: true, message: 'Jest nowa wersja', local_revision: 'a', remote_revision: 'b' };
 
 test('updateView: stary Puls bez auto — „Aktualizuj teraz” i ostrzeżenie o przebiegach', () => {
   const view = updateView(BASE, 2);
   assert.match(view.desc, /po kliknięciu/);
-  assert.deepEqual(view.button, { label: 'Aktualizuj teraz', shortLabel: 'Aktualizuj' });
+  assert.deepEqual(view.button, { label: 'Aktualizuj teraz' });
   assert.deepEqual(view.notes, ['Restart teraz przerwie 2 trwające przebiegi. Rutyny z opcją „Uruchom po starcie” dokończę po restarcie.']);
 });
 
@@ -18,7 +18,7 @@ test('updateView: czekanie na przerwę → notatka i „Zrestartuj teraz”', ()
   assert.match(view.desc, /sama w przerwie/);
   assert.equal(view.notes[0], 'Czekam na przerwę między przebiegami. Rutyny działają normalnie.');
   assert.match(view.notes[1], /^Restart teraz przerwie 1 trwający przebieg\./);
-  assert.deepEqual(view.button, { label: 'Zrestartuj teraz', shortLabel: 'Restart' });
+  assert.deepEqual(view.button, { label: 'Zrestartuj teraz' });
 });
 
 test('updateView: restart w toku bez przycisku; rezygnacja i błąd jako notatki', () => {
@@ -59,4 +59,20 @@ test('serwer na Linuksie: bez przycisku i bez odsyłania do Ustawień', () => {
 
   assert.doesNotMatch(missingScreenText('nie liczy jeszcze użycia', linux), /Ustawieniach/);
   assert.match(missingScreenText('nie liczy jeszcze użycia', mac), /Zaktualizuj go w Ustawieniach/);
+});
+
+test('updateHeadline: cisza przy najnowszej wersji, inaczej co się dzieje', () => {
+  const head = (update, runs = 0) => updateHeadline(update, updateView(update, runs));
+  assert.equal(head({ ...BASE, can_update: false, status: 'current' }), null);
+  assert.match(head({ ...BASE, can_update: false, status: 'error', message: 'Brak sieci' }).sub, /Brak sieci/);
+  assert.equal(head(BASE).title, 'Nowa wersja jest gotowa');
+  assert.match(head({ ...BASE, auto: { enabled: true, phase: 'idle' } }).sub, /sama/);
+  assert.equal(head({ ...BASE, auto: { enabled: true, phase: 'restarting' } }).title, 'Wgrywam nową wersję');
+});
+
+test('telegramState: działa dopiero z tokenem i czatem', () => {
+  assert.equal(telegramState({ masked_token: '••1', chat_id: '5' }), 'ustawiony');
+  assert.equal(telegramState({ masked_token: '••1', chat_id: '' }), 'brakuje czatu');
+  assert.equal(telegramState({ masked_token: '', chat_id: '5' }), 'brakuje tokenu');
+  assert.equal(telegramState({ masked_token: '', chat_id: '' }), 'nie ustawiono');
 });

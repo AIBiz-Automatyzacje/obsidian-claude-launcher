@@ -1,45 +1,18 @@
 'use strict';
 
-// Przebieg na liście Historii (Figma v4, M7): kafelek rutyny, notatka, godzina i znak stanu.
-// Po kliknięciu szczegóły — wynik, czas, tokeny i model, pełna notatka, pełny wynik
-// (zwinięty, ładowany dopiero po rozwinięciu) i akcja: Przerwij dla trwającego, Uruchom
-// ponownie dla reszty.
+// Przebieg na liście Historii: kafelek rutyny, notatka i godzina. Po kliknięciu pełna
+// notatka, linia z czasem, modelem i tokenami oraz akcje. Pełny wynik pobieramy dopiero
+// po kliknięciu.
 
 const { Notice } = require('obsidian');
 const ui = require('./ui');
-const { describeStatus } = require('./run-status');
-const { formatTime, formatDuration, formatTokens, modelLabel, runTokens, resultText } = require('./format');
-const { runTitle, runMeta, runDuration, noteFor } = require('./run-text');
+const { describeStatus, hasStatusIcon } = require('./run-status');
+const { formatTime, resultText } = require('./format');
+const { runTitle, runMeta, runFacts, noteFor } = require('./run-text');
 const { lookFor } = require('./routine-look');
-
-function renderFacts(box, run) {
-  const facts = box.createDiv({ cls: 'puls-facts' });
-  const fact = (label, value) => {
-    const f = facts.createDiv({ cls: 'puls-fact' });
-    f.createDiv({ cls: 'puls-fact-label', text: label });
-    f.createDiv({ cls: 'puls-fact-value', text: value });
-  };
-  const ms = runDuration(run);
-  const tokens = runTokens(run);
-  fact('Wynik', describeStatus(run.status).label);
-  fact('Czas', ms === null ? '–' : formatDuration(ms));
-  fact('Tokeny', run.status === 'running' ? 'w trakcie' : tokens === null ? '–' : formatTokens(tokens));
-  fact('Model', modelLabel(run.model));
-}
 
 function renderFullResult(box, run, ctx) {
   const wrap = box.createDiv({ cls: 'puls-full' });
-  const head = wrap.createEl('button', { cls: 'puls-full-head' });
-  const open = ctx.state.fullOpen && ctx.state.fullOpen.has(run.id);
-  head.setAttr('aria-expanded', String(Boolean(open)));
-  ui.icon(head, open ? 'arrowDown' : 'arrowRight', 14);
-  head.createSpan({ text: 'Pełny wynik' });
-  head.addEventListener('click', () => {
-    if (!ctx.state.fullOpen) ctx.state.fullOpen = new Set();
-    if (open) ctx.state.fullOpen.delete(run.id); else ctx.state.fullOpen.add(run.id);
-    ctx.rerender();
-  });
-  if (!open) return;
   const text = wrap.createEl('pre', { cls: 'puls-full-text', text: 'Wczytuję…' });
   ctx.api.run(run.id).then((res) => {
     if (!res.ok) { text.setText(`Nie pobrałem wyniku: ${res.message}`); return; }
@@ -53,8 +26,17 @@ function renderFullResult(box, run, ctx) {
   });
 }
 
+function renderFullToggle(row, run, ctx) {
+  const isOpen = ctx.state.fullOpen.has(run.id);
+  ui.button(row, { label: isOpen ? 'Ukryj wynik' : 'Pełny wynik', onClick: () => {
+    if (isOpen) ctx.state.fullOpen.delete(run.id); else ctx.state.fullOpen.add(run.id);
+    ctx.rerender();
+  } }).setAttr('aria-expanded', String(isOpen));
+}
+
 function renderActions(box, run, ctx) {
   const row = box.createDiv({ cls: 'puls-actions puls-actions-start' });
+  renderFullToggle(row, run, ctx);
   if (run.status === 'running') {
     ui.button(row, { label: 'Przerwij', variant: 'danger', onClick: async () => {
       const res = await ctx.api.killRun(run.id);
@@ -93,17 +75,19 @@ function renderRunItem(list, run, ctx, { job, jobName, expanded, onToggle }) {
   const text = row.createDiv({ cls: 'puls-item-text' });
   text.createDiv({ cls: `puls-item-title is-${describeStatus(run.status).tone}`, text: runTitle(run) });
   text.createDiv({ cls: 'puls-item-sub', text: run.status === 'skipped' && run.skip_count > 1 ? runMeta(run, jobName) : jobName });
+  if (hasStatusIcon(run)) ui.runIcon(row, run.status);
   if (isRunning) ui.timer(row, run.started_at);
   else row.createDiv({ cls: 'puls-item-when', text: formatTime(run.started_at || run.queued_at) });
-  ui.runIcon(row, run.status);
   ui.activate(row, onToggle);
   if (!expanded) return item;
   const details = item.createDiv({ cls: 'puls-run-details' });
-  renderFacts(details, run);
+  if (!ctx.state.fullOpen) ctx.state.fullOpen = new Set();
   const note = noteFor(run);
   if (note !== runTitle(run) || note.length > NOTE_FITS) details.createDiv({ cls: 'puls-note', text: note });
-  renderFullResult(details, run, ctx);
+  const facts = runFacts(run);
+  if (facts) details.createDiv({ cls: 'puls-muted', text: facts });
   renderActions(details, run, ctx);
+  if (ctx.state.fullOpen.has(run.id)) renderFullResult(details, run, ctx);
   return item;
 }
 

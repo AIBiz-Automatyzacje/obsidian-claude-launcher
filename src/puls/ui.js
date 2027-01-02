@@ -16,19 +16,10 @@ function icon(parent, name, size, cls = '') {
 }
 
 // variant: primary | secondary | quiet | danger
-// shortLabel: etykieta w układzie kompaktowym („Nowa rutyna” → „Nowa”, Figma K1/K2);
-// przełącza ją CSS, pełna nazwa zostaje w aria-label.
-function button(parent, { label, shortLabel, iconName, variant = 'secondary', onClick, disabled = false, title }) {
+function button(parent, { label, iconName, variant = 'secondary', onClick, disabled = false, title }) {
   const el = parent.createEl('button', { cls: `puls-btn is-${variant}` });
   if (iconName) icon(el, iconName, 14);
-  if (label && shortLabel !== undefined) {
-    el.createSpan({ cls: 'puls-label-full', text: label });
-    if (shortLabel) el.createSpan({ cls: 'puls-label-short', text: shortLabel });
-    el.addClass(shortLabel ? 'has-short' : 'has-icon-only');
-    if (!title) el.setAttr('aria-label', label);
-  } else if (label) {
-    el.createSpan({ text: label });
-  }
+  if (label) el.createSpan({ text: label });
   if (!label && iconName) el.addClass('has-icon-only');
   if (title) el.setAttr('aria-label', title);
   el.disabled = Boolean(disabled);
@@ -102,6 +93,39 @@ function field(parent, { label, hint, error, cls = '' }) {
   setFieldError(body, error);
   return body;
 }
+
+// Nazwa edytowana w tytule. Pole wieloliniowe, bo długa nazwa ma się zawinąć, a nie uciąć;
+// Enter kończy edycję, a wklejone znaki nowej linii zamieniamy na spacje.
+function titleInput(parent, ctx, { value, placeholder, onInput, onBlur }) {
+  const el = parent.createEl('textarea', { cls: 'puls-h1 puls-title-input', attr: { rows: '1', 'aria-label': 'Nazwa' } });
+  el.value = value || '';
+  el.placeholder = placeholder;
+  const fit = () => { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; };
+  el.addEventListener('input', () => {
+    if (/[\r\n]/.test(el.value)) el.value = el.value.replace(/[\r\n]+/g, ' ');
+    fit();
+    onInput(el.value);
+  });
+  el.addEventListener('keydown', (evt) => { if (evt.key === 'Enter') { evt.preventDefault(); el.blur(); } });
+  el.addEventListener('blur', onBlur);
+  ctx.onMounted(fit);
+  return el;
+}
+
+// Wiersz, który rozwija to, co pod nim („Wyłączone 3”, „Więcej ustawień”), albo prowadzi
+// dalej (isLink: „Archiwum”).
+function foldRow(parent, { label, count, isOpen = false, isLink = false, onClick }) {
+  const el = parent.createEl('button', { cls: 'puls-fold' });
+  el.createSpan({ text: label });
+  if (count) el.createSpan({ cls: 'puls-fold-count', text: String(count) });
+  el.createSpan({ cls: 'puls-spacer' });
+  icon(el, isLink ? 'arrowRight' : 'arrowDown', 14, `puls-chevron${isOpen ? ' is-open' : ''}`);
+  if (!isLink) el.setAttr('aria-expanded', String(isOpen));
+  el.addEventListener('click', onClick);
+  return el;
+}
+
+const backButton = (parent, label, onClick) => button(parent, { label, iconName: 'arrowLeft', variant: 'quiet', onClick });
 
 // Wiersz „etykieta … wartość”. note = tekst pod etykietą, hint = podpowiedź po najechaniu
 // (dłuższe wyjaśnienia nie rozpychają listy). Zwraca miejsce na kontrolkę; błąd pokazuje
@@ -243,5 +267,5 @@ function popTrigger(el, ctx, name) {
 
 module.exports = {
   activate, icon, button, chip, chipGroup, toggle, tile, segmented, field, row, setFieldError,
-  textInput, textArea, select, card, runIcon, timer, tickTimers, popover, popTrigger,
+  textInput, textArea, titleInput, foldRow, backButton, select, card, runIcon, timer, tickTimers, popover, popTrigger,
 };
