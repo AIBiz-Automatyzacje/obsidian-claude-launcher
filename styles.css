@@ -219,16 +219,22 @@
 .puls-scope .puls-ui .puls-item.is-static:hover { background: transparent; }
 .puls-scope .puls-ui .puls-item.is-disabled > .puls-tile,
 .puls-scope .puls-ui .puls-item.is-disabled > .puls-item-text,
+.puls-scope .puls-ui .puls-item.is-disabled > .puls-item-next,
 .puls-scope .puls-ui .puls-item.is-plan { opacity: 0.55; }
 .puls-scope .puls-ui .puls-item.is-run { gap: 10px; min-height: 36px; padding: 0 10px; box-sizing: border-box; }
 .puls-scope .puls-ui .puls-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.puls-scope .puls-ui .puls-item-line { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.puls-scope .puls-ui .puls-item-name { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.puls-scope .puls-ui .puls-item-name { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .puls-scope .puls-ui .puls-item-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .puls-scope .puls-ui .puls-item.is-run > .puls-item-title { font-weight: 400; }
 .puls-scope .puls-ui .puls-item-title.is-quiet { color: var(--puls-tekst2); }
 .puls-scope .puls-ui .puls-item-sub { color: var(--puls-tekst2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .puls-scope .puls-ui .puls-item-when { flex-shrink: 0; color: var(--puls-tekst2); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.puls-scope .puls-ui .puls-item-next { flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.puls-scope .puls-ui .puls-item-time,
+.puls-scope .puls-ui .puls-item-next > .puls-timer { font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Te same wysokości linii po obu stronach wiersza, inaczej godzina ucieka względem nazwy. */
+.puls-scope .puls-ui .puls-item.is-routine :is(.puls-item-name, .puls-item-time, .puls-timer) { line-height: 18px; }
+.puls-scope .puls-ui .puls-item.is-routine :is(.puls-item-result, .puls-item-when) { line-height: 17px; }
 .puls-scope .puls-ui .puls-item-result { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--puls-tekst2); font-size: 12px; }
 .puls-scope .puls-ui .puls-item-result > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .puls-scope .puls-ui .puls-item-result > .is-running { color: var(--puls-tekst); }
